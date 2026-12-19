@@ -1,0 +1,473 @@
+[
+  {
+    "url": "https://dev.mysql.com/doc/refman/8.4/en/charset-charsets.html",
+    "engine": "MySQL",
+    "version": "8.4",
+    "entries": [
+      {
+        "name": "armscii8",
+        "default_collation": "armscii8_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "ascii",
+        "default_collation": "ascii_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "big5",
+        "default_collation": "big5_chinese_ci",
+        "max_bytes": 2
+      },
+      {
+        "name": "binary",
+        "default_collation": "binary",
+        "max_bytes": 1
+      },
+      {
+        "name": "cp1250",
+        "default_collation": "cp1250_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "cp1251",
+        "default_collation": "cp1251_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "cp1256",
+        "default_collation": "cp1256_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "cp1257",
+        "default_collation": "cp1257_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "cp850",
+        "default_collation": "cp850_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "cp852",
+        "default_collation": "cp852_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "cp866",
+        "default_collation": "cp866_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "cp932",
+        "default_collation": "cp932_japanese_ci",
+        "max_bytes": 2
+      },
+      {
+        "name": "dec8",
+        "default_collation": "dec8_swedish_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "eucjpms",
+        "default_collation": "eucjpms_japanese_ci",
+        "max_bytes": 3
+      },
+      {
+        "name": "euckr",
+        "default_collation": "euckr_korean_ci",
+        "max_bytes": 2
+      },
+      {
+        "name": "gb18030",
+        "default_collation": "gb18030_chinese_ci",
+        "max_bytes": 4
+      },
+      {
+        "name": "gb2312",
+        "default_collation": "gb2312_chinese_ci",
+        "max_bytes": 2
+      },
+      {
+        "name": "gbk",
+        "default_collation": "gbk_chinese_ci",
+        "max_bytes": 2
+      },
+      {
+        "name": "geostd8",
+        "default_collation": "geostd8_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "greek",
+        "default_collation": "greek_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "hebrew",
+        "default_collation": "hebrew_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "hp8",
+        "default_collation": "hp8_english_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "keybcs2",
+        "default_collation": "keybcs2_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "koi8r",
+        "default_collation": "koi8r_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "koi8u",
+        "default_collation": "koi8u_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "latin1",
+        "default_collation": "latin1_swedish_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "latin2",
+        "default_collation": "latin2_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "latin5",
+        "default_collation": "latin5_turkish_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "latin7",
+        "default_collation": "latin7_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "macce",
+        "default_collation": "macce_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "macroman",
+        "default_collation": "macroman_general_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "sjis",
+        "default_collation": "sjis_japanese_ci",
+        "max_bytes": 2
+      },
+      {
+        "name": "swe7",
+        "default_collation": "swe7_swedish_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "tis620",
+        "default_collation": "tis620_thai_ci",
+        "max_bytes": 1
+      },
+      {
+        "name": "ucs2",
+        "default_collation": "ucs2_general_ci",
+        "max_bytes": 2
+      },
+      {
+        "name": "ujis",
+        "default_collation": "ujis_japanese_ci",
+        "max_bytes": 3
+      },
+      {
+        "name": "utf16",
+        "default_collation": "utf16_general_ci",
+        "max_bytes": 4
+      },
+      {
+        "name": "utf16le",
+        "default_collation": "utf16le_general_ci",
+        "max_bytes": 4
+      },
+      {
+        "name": "utf32",
+        "default_collation": "utf32_general_ci",
+        "max_bytes": 4
+      },
+      {
+        "name": "utf8mb3",
+        "default_collation": "utf8mb3_general_ci",
+        "max_bytes": 3
+      },
+      {
+        "name": "utf8mb4",
+        "default_collation": "utf8mb4_0900_ai_ci",
+        "max_bytes": 4
+      }
+    ]
+  },
+  {
+    "url": "https://www.postgresql.org/docs/16/multibyte.html",
+    "engine": "PostgreSQL",
+    "version": "16",
+    "entries": [
+      {
+        "name": "BIG5",
+        "server": "No",
+        "icu": "No",
+        "max_bytes": 2
+      },
+      {
+        "name": "EUC_CN",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 3
+      },
+      {
+        "name": "EUC_JP",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 3
+      },
+      {
+        "name": "EUC_JIS_2004",
+        "server": "Yes",
+        "icu": "No",
+        "max_bytes": 3
+      },
+      {
+        "name": "EUC_KR",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 3
+      },
+      {
+        "name": "EUC_TW",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 4
+      },
+      {
+        "name": "GB18030",
+        "server": "No",
+        "icu": "No",
+        "max_bytes": 4
+      },
+      {
+        "name": "GBK",
+        "server": "No",
+        "icu": "No",
+        "max_bytes": 2
+      },
+      {
+        "name": "ISO_8859_5",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "ISO_8859_6",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "ISO_8859_7",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "ISO_8859_8",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "JOHAB",
+        "server": "No",
+        "icu": "No",
+        "max_bytes": 3
+      },
+      {
+        "name": "KOI8R",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "KOI8U",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "LATIN1",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "LATIN2",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "LATIN3",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "LATIN4",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "LATIN5",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "LATIN6",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "LATIN7",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "LATIN8",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "LATIN9",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "LATIN10",
+        "server": "Yes",
+        "icu": "No",
+        "max_bytes": 1
+      },
+      {
+        "name": "MULE_INTERNAL",
+        "server": "Yes",
+        "icu": "No",
+        "max_bytes": 4
+      },
+      {
+        "name": "SJIS",
+        "server": "No",
+        "icu": "No",
+        "max_bytes": 2
+      },
+      {
+        "name": "SHIFT_JIS_2004",
+        "server": "No",
+        "icu": "No",
+        "max_bytes": 2
+      },
+      {
+        "name": "SQL_ASCII",
+        "server": "Yes",
+        "icu": "No",
+        "max_bytes": 1
+      },
+      {
+        "name": "UHC",
+        "server": "No",
+        "icu": "No",
+        "max_bytes": 2
+      },
+      {
+        "name": "UTF8",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 4
+      },
+      {
+        "name": "WIN866",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "WIN874",
+        "server": "Yes",
+        "icu": "No",
+        "max_bytes": 1
+      },
+      {
+        "name": "WIN1250",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "WIN1251",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "WIN1252",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "WIN1253",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "WIN1254",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "WIN1255",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "WIN1256",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "WIN1257",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      },
+      {
+        "name": "WIN1258",
+        "server": "Yes",
+        "icu": "Yes",
+        "max_bytes": 1
+      }
+    ]
+  }
+]

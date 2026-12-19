@@ -1,0 +1,12 @@
+include AUTHORS.md CHANGELOG.md CITATION.cff CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md
+include Start-HeteroSync.cmd requirements.txt SHA256SUMS databases/README.md
+recursive-include docs *.md *.png
+recursive-include examples *.py
+recursive-include tests *.py
+include scripts/checksums.py
+include .github/repository.json
+include heterosync/reference/README.md
+prune runs
+prune dist
+prune build
+global-exclude *.py[cod] *.pem *.key *.pfx *.log *.db .env

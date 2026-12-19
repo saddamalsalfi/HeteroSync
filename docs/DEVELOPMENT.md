@@ -1,0 +1,47 @@
+# Developing HeteroSync
+
+Use CPython 3.12 from a clean checkout. Examples below run from its root. The installed command uses the **launch directory** for private work. Do not run tests with assertions disabled.
+
+```sh
+python -m venv .venv
+# Activate .venv (Windows: .venv\Scripts\Activate.ps1; POSIX: . .venv/bin/activate)
+python -m pip install -e ".[live]"
+python -m heterosync --version
+python scripts/checksums.py
+python -m unittest discover -s tests -v
+python -m heterosync.lab runs/dev-check
+python -m heterosync.audit runs/dev-check
+```
+
+Install OpenSSL for the loopback experiment. Database servers and passwords are not used by this sequence. Unit tests exercise temporary SQLite pairs, mocked drivers and a loopback HTTP session. Lab case 19 deliberately terminates two child workers inside a temporary directory. Do not combine the two test counts into a production success rate.
+
+## Stable paths
+
+The package version lives in [__init__.py](../heterosync/__init__.py). Keep version numbers in releases and compatibility contracts, not in directory names.
+
+| Former location | Current location or command |
+| --- | --- |
+| `HeteroSync-V0.5/` | `HeteroSync/` |
+| `sync05/` | [heterosync/](../heterosync) — e.g. `python -m heterosync.desk` |
+| `sql05/` | [heterosync/sql/replication/](../heterosync/sql/replication) |
+| `queries/` and `schema.sql` | [heterosync/sql/discovery/](../heterosync/sql/discovery) and [catalog.sql](../heterosync/sql/catalog.sql) |
+| `HeteroSync-v0.4.sqlite` and `reference/` | [heterosync/reference/](../heterosync/reference) for the seed, `runs/catalog.sqlite` for private work |
+| `heterosync.py`, `catalog04.py`, `coverage04.py` | `heterosync.metadata`, `heterosync.catalog`, `heterosync.coverage` |
+| `pair80.py`, `live_local80.py` | `heterosync.local_pair`, `heterosync.live_mysql80` (MySQL build-specific) |
+| `test_*.py` | [tests/](../tests) |
+| Root guides and local archives | [docs/](../docs) and private workspaces kept outside source control |
+
+The console keeps saved profiles in its existing per-user store. Do not copy an old catalog with observations over the packaged seed. Back up the original and pass its path explicitly via `--catalog` for separate metadata work. Reuse the original epoch and verify the stored fingerprint before resuming a pair. The SQLite journal and live CDC fingerprints retain their original contract identifiers.
+
+## Components
+
+- [metadata](../heterosync/metadata.py) persists discovery snapshots. [MICA](../heterosync/mica.py) compares approved snapshots and [plan](../heterosync/plan.py) records decisions and resume guards.
+- [engine](../heterosync/engine.py) checks transaction boundaries and applies changes. The [SQLite transport](../heterosync/local.py) and [CDC reader](../heterosync/cdc.py) feed that engine.
+- The [console controller](../heterosync/desk/control.py) binds an inspection to a job. An adapter must be registered in both the catalog and the implementation. Directory entries are not executable routes.
+- Keep user databases, profiles, server identities, certificates, dumps and research outputs out of tracked files. Only update the seed after reviewing provenance and running integrity and foreign-key checks. Refresh its manifest with `python scripts/checksums.py --update` and review the diff.
+
+## Packaging and release
+
+Build with `python -m pip install build` then `python -m build`. Install the wheel in a separate virtual environment, change into a new directory, and repeat the info, demo and lab commands. Verify that the wheel includes the reference seed, SQL files, report template and web resources but no workspaces.
+
+Before tagging, check [CITATION.cff](../CITATION.cff), [changes](../CHANGELOG.md), tests and package metadata against the selected commit. Review the [repository description and topics](../.github/repository.json) separately. Preserve upstream notices. Version changes must not silently change the fingerprint used to resume a live stream.

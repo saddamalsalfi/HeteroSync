@@ -1,0 +1,18 @@
+{
+  "description": "HeteroSync — one-way database replication research with SQL Server CDC to MySQL, SQLite journals, metadata discovery, compatibility planning and an Arabic/English console for multiple database pairs.",
+  "topics": [
+    "database-replication",
+    "data-synchronization",
+    "change-data-capture",
+    "sql-server",
+    "mysql",
+    "sqlite",
+    "python",
+    "data-integration",
+    "database-metadata",
+    "schema-mapping",
+    "data-validation",
+    "reproducible-research",
+    "arabic"
+  ]
+}

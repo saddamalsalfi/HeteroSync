@@ -1,0 +1,90 @@
+<!doctype html>
+<html dir="rtl" lang="ar"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>مصفوفة مشكلات المزامنة | HeteroSync</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f6;color:#183448;font:15px/1.75 'Noto Sans Arabic',Tahoma,Arial,sans-serif}
+main{max-width:1530px;margin:auto;padding:24px 3vw}header{padding:25px 30px;border-radius:14px;color:white;background:#102e43;border-top:5px solid #13a592}
+.top,nav,.stats,.line{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.top{justify-content:space-between;font-size:13px;color:#c7e1ea}.brand{font:bold 16px Arial;letter-spacing:1.1px;color:#83eed8}
+h1{font-size:clamp(23px,3vw,36px);line-height:1.45;margin:16px 0 5px}p{margin:0}
+.stats{gap:32px;margin-top:16px;color:#cae3eb}.stats b{font:600 24px Arial;color:#96f3df;margin-left:5px}
+nav{padding:16px 0;gap:10px}button,input,select{font:inherit;border-radius:8px;padding:7px 14px;border:1px solid #bccdd4;background:white;color:inherit;max-width:100%}
+button{cursor:pointer}button:hover{background:#e0f5ed}input{flex:1;min-width:180px}button.primary{background:#096859;border-color:#096859;color:white}
+small,.note{color:#4a6372}#hits{margin-inline-start:auto;font-weight:bold}
+table{width:100%;table-layout:fixed;border-spacing:0;text-align:right;background:white;font-size:14px}
+th,td{vertical-align:top;padding:14px 11px;border-bottom:1px solid #dbe4e6;overflow-wrap:anywhere}
+th{background:#dce7ed;color:#163649;vertical-align:middle}th:nth-child(1){width:18%}th:nth-child(2){width:17%}th:nth-child(3){width:20%}th:nth-child(4){width:23%}th:nth-child(5){width:22%}
+td b{font-weight:700}td:first-child{color:#102e43}.id,code{font:600 12.5px/1.5 'DejaVu Sans Mono',monospace;color:#066854;direction:ltr;unicode-bidi:isolate}
+code{display:block;margin-top:5px;overflow-wrap:anywhere;font-weight:400;text-align:right}
+.method{font-size:12px;padding:1px 7px;background:#edf2f8;border-radius:5px;color:#31546d;display:inline-block;margin-top:4px}
+.sim{background:#fff2d5;color:#754700}.ok,.bad{font-size:12px;color:#086551;font-weight:700}.bad{color:#a93216}
+.line{gap:7px}.result{color:#085c53;display:block;font-weight:bold;margin-top:5px}
+details{margin-top:8px}summary{color:#086453;cursor:pointer;font-size:13px}details p{color:#526577;font-size:13px;margin-top:5px}
+pre{direction:ltr;text-align:left;white-space:pre-wrap;max-height:240px;overflow:auto;background:#f3f6f8;font:12px/1.45 monospace;padding:7px}
+.group{margin:0 0 17px;border-radius:10px;overflow:hidden;box-shadow:0 1px 2px #0d324515}
+footer{padding:13px 0 25px;font-size:13px}.printhead,.printfoot,.metricTitle{display:none}
+@media screen and (max-width:940px){
+ main{padding:12px}header{padding:16px}.stats{gap:12px;font-size:12px}.stats b{font-size:19px}
+ table,tbody,tr,td{display:block;width:100%}thead{display:none}table{background:transparent}
+ tr{border-radius:12px;background:white;margin:0 0 12px;overflow:hidden}td{padding:7px 15px;border:0}td:first-child{background:#dce7ed;font-size:16px;padding:13px 15px}
+ td:last-child{padding-bottom:15px}.group{margin:0;box-shadow:none}.metricTitle{display:block;font-weight:bold;color:#436173;font-size:12px}
+ code{margin-top:2px}input{flex-basis:100%}
+}
+@page{size:A4 landscape;margin:10mm 10mm 9mm}
+@media print{
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ body{background:white;color:#172f43;font-size:11.5px}main{margin:0;padding:0}header,nav,footer,details,.note,#empty{display:none!important}
+ .group{margin:0;box-shadow:none;border-radius:0;overflow:visible;break-after:page}
+ .group:last-child{break-after:auto}.printhead,.printfoot{display:block}
+ .printhead{border-top:4px solid #0c8674;margin-bottom:12px;padding-top:7px}.printhead .top{color:#143148;font-size:12px}.printhead b{font-size:19px}.printhead p{font-size:11.6px;color:#335364}
+ .printfoot{font-size:10.8px;padding-top:10px;color:#375368}
+ table{font-size:12.3px;line-height:1.65}
+ tr{break-inside:avoid}td{padding:12px 9px;height:98px;vertical-align:middle}th{padding:7px 9px;color:white;background:#123149}
+ tbody tr:nth-child(even){background:#f3f7f8}
+ .method,.ok,.bad{font-size:10.5px}code,.id{font-size:10.8px}
+}
+</style></head>
+<body><main>
+<header><div class="top"><span>نتائج المختبر المحلي</span><span dir="ltr" class="brand">HeteroSync  /  0.5</span></div>
+<h1>مصفوفة مشكلات مزامنة قواعد البيانات</h1>
+<p>تجارب محلية واختبارات محاكاة. لم تُشغَّل على زوج حي من SQL Server 2022 وMySQL 8.4. تعني «اجتاز» تحقّق معيار السيناريو المحدد، وقد يكون النجاح رفض كتابة غير آمنة.</p>
+<div class="stats" id="stats"></div></header>
+<nav><input type="search" id="q" placeholder="ابحث عن مشكلة أو دالة أو رقم اختبار" aria-label="البحث"><select id="kind" aria-label="بيئة الاختبار"><option value="">كل البيئات</option></select>
+<button id="clear">مسح التصفية</button><button id="print" class="primary">طباعة النتائج المعروضة</button><span id="hits" aria-live="polite"></span></nav>
+<noscript>فعّل جافاسكربت للبحث والتصفية وعرض القياسات الخام.</noscript><div id="matrix">__STATIC__</div>
+<p id="empty" hidden>لا توجد نتائج مطابقة. جرّب مسح التصفية.</p>
+<footer><p>توجد دوال الاختبارات في <bdi>heterosync/lab.py</bdi>. تبدأ مسارات التنفيذ من مجلد <bdi>heterosync</bdi> ما عدا <bdi>mica.py</bdi> في جذر المشروع. رمز كل اختبار يطابق سجله في <bdi>evidence.json</bdi>.</p><p id="env" dir="ltr"></p></footer>
+</main>
+<script id="data" type="application/json">__PAYLOAD__</script>
+<script>
+const by=id=>document.getElementById(id), {rows,env}=JSON.parse(by('data').textContent);
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const labels=['المشكلة والاختبار','الخوارزمية المقترحة','الحل البرمجي','سيناريو الاختبار','المؤشر والنتيجة التجريبية']
+const norm=s=>String(s).normalize('NFD').replace(/[\u064B-\u065F]/g,'').toLowerCase()
+const sub=i=>'<span class="metricTitle">'+labels[i]+'</span>'
+by('env').textContent='Python '+env.python+'   /   SQLite '+env.sqlite+'   /   '+env.run_at_utc
+by('stats').innerHTML=[[rows.length,'مشكلة'],[rows.filter(r=>r.status==='PASS').length,'اختباراً اجتاز المعيار'],[rows.filter(r=>r.method==='SQLite').length,'تجربة SQLite مباشرة'],[0,'تجارب على الخادمين معاً']].map(([v,l])=>'<span><b>'+v+'</b> '+l+'</span>').join('')
+for(const m of new Set(rows.map(r=>r.method))) by('kind').add(new Option(m,m))
+function row(r){
+ const pass=r.status==='PASS'
+ return '<tr><td><div class="line"><span class="id">'+esc(r.test.toUpperCase())+'</span><span class="'+(pass?'ok':'bad')+'">'+(pass?'اجتاز':'أخفق')+'</span></div><b>'+esc(r.problem)+'</b><br><span class="method '+(['محاكاة','عطل محقون'].includes(r.method)?'sim':'')+'">'+esc(r.method)+'</span></td>'+
+ '<td>'+sub(1)+esc(r.algorithm)+'</td><td>'+sub(2)+esc(r.solution)+'<code>'+esc(r.code)+'</code></td><td>'+sub(3)+esc(r.scenario)+'</td>'+
+ '<td>'+sub(4)+esc(r.metric)+'<span class="result">'+esc(r.result)+'</span><details><summary>حدود التجربة والقياسات الخام</summary><p>'+esc(r.limit)+'</p><code>lab.'+r.test+'</code><pre>'+esc(JSON.stringify(r.evidence,null,2))+'</pre></details></td></tr>'
+}
+function show(){
+ const query=norm(by('q').value.trim()),kind=by('kind').value
+ const data=rows.filter(r=>(!kind || r.method===kind)&&norm(Object.values(r).join(' ')).includes(query))
+ by('hits').textContent=data.length+' من '+rows.length
+ by('empty').hidden=!!data.length
+ let body=''
+ for(let i=0;i<data.length;i+=5){
+ body+='<section class="group"><div class="printhead"><div class="top"><b>مصفوفة مشكلات المزامنة</b><span dir="ltr">HeteroSync 0.5   /   '+esc(env.run_at_utc.slice(0,10))+'   /   '+(i/5+1)+' of '+Math.ceil(data.length/5)+'</span></div><p>نتائج محلية وفق معيار كل حالة. لا تشمل تشغيلاً بين خادمَي SQL Server وMySQL. يوضح الوسم أسلوب الاختبار.</p></div><table><thead><tr>'+labels.map(l=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody>'+data.slice(i,i+5).map(row).join('')+'</tbody></table><div class="printfoot">يُطابق رقم الحالة دالة الاختبار في <bdi>heterosync/lab.py</bdi>. ترد القياسات الخام في <bdi>evidence.json</bdi>. يُقاس الزمن داخل المختبر، وتشير «محاكاة» و«عطل محقون» إلى مدخلات اختبار مُنشأة عمداً.</div></section>'
+ }
+ by('matrix').innerHTML=body
+}
+by('q').oninput=by('kind').onchange=show
+by('clear').onclick=()=>{by('q').value='';by('kind').value='';show()}
+by('print').onclick=()=>window.print()
+show()
+</script></body></html>

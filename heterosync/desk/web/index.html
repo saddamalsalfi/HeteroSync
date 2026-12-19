@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>HeteroSync</title>
+<link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/app.css"><script src="/app.js" defer></script>
+</head>
+<body>
+<header><div class="top wrap">
+<div class="brand" dir="ltr"><img src="/mark.svg" width="36" height="36" alt=""><span>Hetero<b>Sync</b></span></div>
+<nav id="nav"></nav>
+<div class="tools"><button id="language" class="bare"></button><div class="divider"></div><button id="help" class="bare"></button></div>
+</div></header>
+<main class="wrap">
+<div class="heading"><div><h1 id="title"></h1><p id="subtitle"></p></div><div id="profiles"></div></div>
+<div class="notice" id="notice" role="alert" hidden></div>
+<section id="settings">
+<div class="cards">
+<article id="src" class="panel card"></article>
+<div id="bridge" aria-hidden="true"></div>
+<article id="dst" class="panel card"></article>
+</div>
+<div class="panel" id="mapping"></div>
+<details class="panel" id="advanced"><summary></summary><div id="advancedFields"></div></details>
+<div class="actions"><div class="hint" id="privacy"></div><div class="buttons"><button id="save"></button><button id="inspect" class="primary"></button></div></div>
+</section>
+<section id="manage" hidden></section>
+<section id="history" hidden></section>
+</main>
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

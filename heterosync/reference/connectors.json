@@ -1,0 +1,8 @@
+{
+  "as_of": "2026-12-20",
+  "database": "db_heterosync",
+  "servers": {
+    "sqlserver": "16.x",
+    "mysql": "8.0.43"
+  }
+}

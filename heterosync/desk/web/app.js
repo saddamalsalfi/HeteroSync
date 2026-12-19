@@ -1,0 +1,740 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const escapeText = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = escapeText;
+let lang=localStorage.getItem('hs-language')==='en'?'en':'ar';
+const t = (ar,en)=>lang==='ar'?ar:en;
+const num = n => n==null?'—':Number(n).toLocaleString('en-US');
+const date = v => new Date(v).toLocaleString(lang==='ar'?'ar-EG-u-nu-latn':'en-GB',{dateStyle:'medium',timeStyle:'medium'});
+const bid = s => '<bdi dir="ltr">'+esc(s)+'</bdi>';
+const keys = ['src','dst'];
+const views = ['settings','manage','history'];
+const session = location.hash.slice(1) || sessionStorage.getItem('hs-session') || '';
+if(location.hash){sessionStorage.setItem('hs-session',session); window.history.replaceState(null,'',location.pathname);}
+let selected='', settings, saved={}, defaults, inspection, test={}, active=null, records=[], lastJob, dirty=false;
+let catalog, links=[], scope='all', runConfig=null;
+let page='settings', busy=false, ready=false, offline=false, refreshTimer, toastTimer, ca='', promptAction;
+const paths = {
+  settings:'M9 3v6m6-6v6M6 9h12v3a6 6 0 0 1-12 0ZM12 18v3',
+  manage:'M3 12h4l3-8 4 16 3-8h4',
+  history:'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2',
+  globe:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3q-8 9 0 18 8-9 0-18',
+  help:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M9.5 9a2.5 2.5 0 1 1 3.6 2.3Q12 12 12 13.5M12 17h.01',
+  plus:'M12 5v14M5 12h14',x:'M6 6l12 12M18 6 6 18',check:'m5 12 4 4L19 6',
+  arrow:'M4 12h16m-7-7 7 7-7 7',down:'m6 9 6 6 6-6',
+  eye:'M2 12Q12-4 22 12 12 28 2 12M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  eyeOff:'m3 3 18 18M9 5Q16 3 22 12l-3 4M5 8l-3 4q6 9 14 6M9 10a3 3 0 0 0 4 4',
+  refresh:'M4 10a8 8 0 0 1 14-3l2 3m0-6v6h-6m6 4a8 8 0 0 1-14 3l-2-3m0 6v-6h6',
+  db:'M3 6a9 3.5 0 0 0 18 0 9 3.5 0 0 0-18 0v12a9 3.5 0 0 0 18 0V6M3 12a9 3.5 0 0 0 18 0',
+  lock:'M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3',
+  shield:'M12 2 4 5v7q0 6 8 10 8-4 8-10V5ZM8.5 12l2.4 2.5 4.9-5',
+  tune:'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+  layers:'m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5',
+  save:'M5 3h11l5 5v13H3V3ZM8 3v6h8V3M7 21v-8h10v8',
+  edit:'m4 15 12-12 5 5L9 20l-6 1Zm9-9 5 5',
+  play:'M7 4v16l13-8Z',stop:'M5 5h14v14H5z',
+  download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
+  warning:'M12 3 2 21h20ZM12 10v4m0 3v.2',
+  spin:'M21 12a9 9 0 1 1-9-9',
+  clear:'M3 6h18M10 3h4M6 6l1 15h10l1-15M10 10v7m4-7v7',
+};
+function icon(name,css=''){
+  return '<svg class="icon '+css+'" viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[name]+'"/></svg>';
+}
+function art(side,id){
+  const s=side==='src';
+  const col=s?['#1783fc','#2857ec','#143eaa','#93c7ff','#d7e8ff']:['#17c9b5','#059e93','#04766f','#93efe0','#c7eee8'];
+  const ref='base'+side+id;
+  const layer= y=>'<g transform="translate(0 '+y+')"><path d="M17 13v11a24 9 0 0 0 48 0V13Z" fill="url(#'+ref+')" /><ellipse cx="41" cy="13" rx="24" ry="9" fill="'+col[3]+'"/><ellipse cx="41" cy="12" rx="23" ry="8" fill="url(#'+ref+'top)"/><path d="M22 24l4 1.7" stroke="white" stroke-width="1.9" stroke-linecap="round" opacity=".9"/><circle cx="58" cy="24" r="1.3" fill="white"/></g>';
+  return '<svg class="dbArt" aria-hidden="true" viewBox="0 0 84 75"><defs><linearGradient id="'+ref+'"><stop stop-color="'+col[0]+'"/><stop offset=".6" stop-color="'+col[1]+'"/><stop offset="1" stop-color="'+col[2]+'"/></linearGradient><linearGradient id="'+ref+'top" x2="1" y2="1"><stop stop-color="'+col[3]+'"/><stop offset="1" stop-color="'+col[0]+'"/></linearGradient></defs><path d="m4 54 37-16 38 16-38 18Z" fill="'+col[4]+'"/><path d="m4 50 37-16 38 16-38 18Z" fill="white" stroke="'+col[3]+'"/>'+[28,15,2].map(layer).join('')+'</svg>';
+}
+function errorText(code){
+  const pair=/^PAIR_(\d+)_(.+)$/.exec(code);
+  if(pair)return t('الزوج ','Pair ')+pair[1]+': '+errorText(pair[2]);
+  const map={
+    CATALOG_INVALID:t('تحقق من سلامة كتالوج heterosync/reference/catalog.sqlite وتعريفات الاتصال.','Check heterosync/reference/catalog.sqlite and its connector definitions.'),
+    RESTART:t('أعد تشغيل Start-HeteroSync.cmd لتحميل إصدار الواجهة الجديد.','Restart Start-HeteroSync.cmd to load the new console.'),
+    VERSION:t('اختر إصداراً مُعرّفاً في الكتالوج.','Choose a version defined in the catalog.'),
+    BUILD:t('الإصدار الفعلي لا يطابق الإصدار المختار. راجع نوع المحرك وإصداره.','The detected server version does not match your selection. Check the engine and version.'),
+    PAIR_LIMIT:t('الحد الأقصى 32 زوجاً في الإعداد.','The limit is 32 pairs per profile.'),
+    DUPLICATE_DB:t('راجع الأزواج: يجب أن يكون كل مصدر وكل وجهة فريدين.','Review the mappings: each source and destination must be unique.'),
+    DUPLICATE_EPOCH:t('استخدم معرّف تدفق مختلفاً لكل زوج.','Each pair needs a unique stream ID.'),
+    MIXED_STATE:t('تحتاج بعض الوجهات نسخة أولية. اختر زوجاً منفرداً لتهيئته أولاً.','Some targets require initialization. Select one pair at a time for its initial snapshot.'),
+    FILE_PATH:t('اختر ملف SQLite موجوداً داخل مجلد databases في المشروع.','Choose an existing SQLite file inside the project databases folder.'),
+    FILE_SCHEMA:t('يتطلب النقل زوج ملفات مهيأ بواسطة heterosync.local، وليس أي ملف SQLite.','Replication requires a journal pair prepared by heterosync.local.'),
+    FILE_FORMAT:t('الملف ليس قاعدة SQLite صالحة.','The file is not a valid SQLite database.'),
+    NO_ROUTE:t('يتوفر اختبار الاتصال لهذا الاختيار، لكن الكتالوج لا يعرّف له مسار نقل.','Connection tests are available, but this route has no replication adapter.'),
+    INCOMPLETE:t('أكمل اسمَي القاعدتين في كل زوج أو احذف الصف الناقص.','Enter both names for each database pair or remove incomplete rows.'),
+    SESSION:t('انتهت جلسة الواجهة. افتح الرابط الخاص من نافذة HeteroSync.','Session expired. Open the private link in your HeteroSync window.'),
+    CONNECT:t('تعذّر الوصول إلى الخادم. راجع المضيف والمنفذ وشهادة الاتصال.','Server unreachable. Check the host, port and certificate.'),
+    LOGIN:t('رفض الخادم تسجيل الدخول. راجع الحساب وكلمة المرور.','Sign-in rejected. Check the username and password.'),
+    PASSWORD:t('أدخل كلمة المرور لإتمام الاتصال.','Enter the password to connect.'),
+    DATABASE:t('قاعدة البيانات غير متاحة لهذا الحساب.','The database is unavailable for this account.'),
+    PERMISSION:t('راجع صلاحيات الحساب وإعدادات CDC وحالة مهمة الالتقاط.','Check permissions, CDC configuration and the capture job.'),
+    PIN:t('شهادة MySQL لا تطابق الشهادة المحلية المثبتة.','MySQL certificate does not match the local pin.'),
+    CERT:t('تحقّق من شهادة TLS واسم الخادم.','Check the TLS certificate and host name.'),
+    HOST:t('اسم المضيف غير صالح.','Invalid host name.'),
+    LOCAL_ONLY:t('اختر TCP للاتصال بخادم SQL Server غير محلي.','Select TCP for a remote SQL Server.'),
+    PIN_LOCAL:t('الشهادة المحلية مخصصة للجهاز الحالي على المنفذ 3306. اختر TLS لخادم آخر.','The local pin requires this machine on port 3306. Choose TLS for other servers.'),
+    SYSTEM_DB:t('اختر قاعدة بيانات تطبيقية، لا قاعدة نظام.','Choose an application database, not a system database.'),
+    TARGET_SCHEMA:t('الوجهة تفتقد جداول HeteroSync. راجع heterosync/sql/replication/target.sql لقاعدة فارغة.','Missing HeteroSync target tables. See heterosync/sql/replication/target.sql for an empty database.'),
+    NO_CDC:t('التقاط التغييرات غير مفعّل للمصدر. راجع heterosync/sql/replication/source.sql.','Source CDC is not enabled. See heterosync/sql/replication/source.sql.'),
+    CAPTURE_INSTANCES:t('إعدادات التقاط الجدولين وعلامات الالتزام غير مكتملة.','Missing CDC instances for the tables or the gate.'),
+    TARGET_VERSION:t('يتطلب المحرك MySQL 8.4 أو 8.0.43.','The engine requires MySQL 8.4 or 8.0.43.'),
+    SOURCE_VERSION_OR_VISIBILITY:t('يتطلب المحرك SQL Server 2022 وإذن VIEW DEFINITION.','SQL Server 2022 and VIEW DEFINITION are required.'),
+    TARGET_NOT_EMPTY:t('الوجهة ليست فارغة ولا توجد نقطة استئناف صالحة. لم تُستبدل الصفوف.','Target is not empty or already initialized. No rows were replaced.'),
+    CONTRACT:t('بصمة الوجهة لا تطابق المخطط أو معرّف التدفق. افحص الإعدادات دون حذف المؤشر.','Target fingerprint mismatch. Check the schema and stream ID without deleting the checkpoint.'),
+    REPLAN:t('تغيّر المخطط أو هوية الاتصال. أعد الفحص.','Schema or connection identity changed. Inspect again.'),
+    RETENTION_GAP:t('لم يعد موضع الاستئناف ضمن سجل CDC المتاح.','The checkpoint is outside the available CDC retention window.'),
+    OVERSIZE_TRANSACTION:t('توجد معاملة أكبر من حد الدفعة. راجع الحد في الإعدادات المتقدمة.','A transaction exceeds the batch limit. Review advanced settings.'),
+    GATE_NOT_CAPTURED:t('لم تُلتقط علامة الالتزام. افحص وضع التقاط CDC.','Commit marker not captured. Check CDC mode.'),
+    KEY_CONFLICT:t('مفتاح موجود مسبقاً في الوجهة. توقّف النقل دون استبداله.','A key already exists on the target. Replication stopped without overwriting it.'),
+    BEFORE_MISMATCH:t('تغيّرت بيانات الوجهة خارج المحرك. راجع المقارنة.','Target data changed independently. Check table parity.'),
+    RANGE:t('راجع أرقام المنافذ وحدود الدفعة والانتظار.','Check port numbers, batch size and polling interval.'),
+    INPUT:t('أكمل الحقول المطلوبة وتحقّق من قيمها.','Complete all required fields and check the values.'),
+    DUPLICATE:t('اسم الإعداد مستخدم. اختر اسماً آخر.','This profile name is taken. Choose another.'),
+    BUSY:t('توجد عملية قيد التشغيل. انتظر أو أوقفها أولاً.','Another job is active. Wait or stop it first.'),
+    INSPECT:t('أعد فحص الاتصالين قبل التشغيل.','Inspect both connections again before running.'),
+    OFFLINE:t('انقطع الاتصال بالواجهة المحلية. تحقق من نافذة التشغيل.','Local console offline. Check the launcher window.'),
+    LAST_PROFILE:t('احتفظ بإعداد اتصال واحد على الأقل.','Keep at least one connection profile.'),
+    STORAGE:t('تعذّر حفظ البيانات المحلية.','Local storage is unavailable.')
+  };
+  return (map[code]||t('لم تكتمل العملية. راجع الاتصال والمخطط والصلاحيات.','Operation failed. Check connectivity, schema and permissions.'))+' ('+code+')';
+}
+async function api(path,data={}){
+  let r;
+  try{r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-HS-Session':session},body:JSON.stringify(data)});}
+  catch{throw Error('OFFLINE');}
+  const result=await r.json();
+  if(!r.ok)throw Error(result.error||'OPERATION');
+  return result;
+}
+function notify(text){
+  $('toast').textContent=text;$('toast').hidden=false;
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3400);
+}
+function notice(message=''){
+  $('notice').hidden=!message;
+  $('notice').innerHTML=message?icon('warning')+'<span>'+esc(message)+'</span><button class="bare" id="dismiss" aria-label="'+t('إغلاق','Close')+'">'+icon('x')+'</button>':'';
+  if(message){$('dismiss').onclick=()=>notice();$('notice').scrollIntoView({block:'nearest'});}
+}
+function modal(title,content){
+  const box=$('modal');
+  box.innerHTML='<div class="line"><h2 id="modalTitle">'+esc(title)+'</h2><button class="bare" id="closeModal" aria-label="'+t('إغلاق','Close')+'">'+icon('x')+'</button></div>'+content;
+  $('closeModal').onclick=()=>box.close();
+  if(!box.open)box.showModal();
+}
+function close(){ $('modal').close(); }
+function confirmDialog(title,body,label,run,{danger=false,freeze=false}={}){
+  modal(title,body+(freeze?'<label class="check"><input type="checkbox" id="freeze">'+t('أوقفت الكتابة على القاعدتين حتى اكتمال العملية.','I have paused writes on both databases until completion.')+'</label>':'')+
+   '<div class="buttons"><button id="cancel">'+t('إلغاء','Cancel')+'</button><button class="'+(danger?'danger':'primary')+'" id="confirm" '+(freeze?'disabled':'')+'>'+label+'</button></div>');
+  $('cancel').onclick=close;
+  if(freeze)$('freeze').onchange=()=>{$('confirm').disabled=!$('freeze').checked;};
+  $('confirm').onclick=()=>{close();run();};
+}
+function actionText(a){
+  return ({once:t('مزامنة الآن','Sync now'),follow:t('مزامنة مستمرة','Continuous sync'),compare:t('مقارنة البيانات','Compare data'),bootstrap:t('النسخة الأولية','Initial snapshot')})[a];
+}
+function phaseText(job){
+  if(job.stopping)return t('إيقاف بعد الدفعة الحالية','Stopping after this batch');
+  return ({opening:t('فتح الاتصالين','Opening both connections'),scan:t('قراءة سجل التغييرات','Reading CDC log'),waiting:t('بانتظار تغييرات جديدة','Waiting for changes'),applying:t('تطبيق التغييرات','Applying changes'),gate:t('انتظار علامة الالتزام','Waiting for commit marker'),copy:t('نقل النسخة الأولية','Copying snapshot'),compare:t('مقارنة الصفوف','Comparing rows')})[job.phase]||'';
+}
+function statusText(v){
+  if(v==='queued')return t('في الانتظار','Queued');
+  return ({done:t('مكتملة','Completed'),running:t('قيد التشغيل','Running'),failed:t('فشلت','Failed'),different:t('توجد فروق','Differences'),interrupted:t('انقطعت','Interrupted'),stopped:t('متوقفة','Stopped'),good:t('متصل','Connected'),bad:t('تعذّر الاتصال','Failed'),busy:t('جارٍ الفحص','Testing'),idle:t('لم يُختبر','Not tested')})[v]||v;
+}
+function pill(status){return '<span class="pill '+status+'">'+statusText(status)+'</span>';}
+function option(k,text){return '<option value="'+esc(k)+'">'+esc(text)+'</option>';}
+function label(txt,control,cls=''){return '<label class="'+cls+'"><span>'+txt+'</span>'+control+'</label>';}
+function input(id,type='text',extra=''){return '<input id="'+id+'" dir="ltr" autocomplete="off" spellcheck="false" type="'+type+'" '+extra+'>';}
+function combo(id,options){return '<select id="'+id+'">'+Object.entries(options).map(([k,v])=>option(k,v)).join('')+'</select>';}
+function iconButton(id,name,text){return '<button type="button" id="'+id+'" class="bare" aria-label="'+esc(text)+'" title="'+esc(text)+'">'+icon(name)+'</button>';}
+function val(id){return $(id).value;}
+function secrets(){return {src:val('srcPass'),dst:val('dstPass'),ca};}
+function endpoint(side){
+  return {versionId:Number(val(side+'Version')),host:val(side+'Host').trim(),port:Number(val(side+'Port')),user:val(side+'User').trim(),db:val(side+'Db').trim(),mode:val(side+'Mode')};
+}
+function config(){
+  return {name:settings.name,src:endpoint('src'),dst:endpoint('dst'),epoch:val('epoch').trim(),scan:val('scan'),cap:Number(val('cap')),poll:Number(val('poll')),links:structuredClone(links)};
+}
+function spec(id){return catalog.connectors.find(c=>c.id===Number(id));}
+function engine(side){return spec(val(side+'Version'));}
+function route(){return catalog.routes.find(r=>r.src===engine('src').id&&r.dst===engine('dst').id);}
+function pairRows(){
+  return [{src:val('srcDb').trim(),dst:val('dstDb').trim(),epoch:val('epoch').trim()},...links];
+}
+function selectedConfig(){
+  const cfg=config();
+  if(scope!=='all'){
+    const pair=pairRows()[Number(scope)];
+    cfg.src.db=pair.src;cfg.dst.db=pair.dst;cfg.epoch=pair.epoch;cfg.links=[];
+  }
+  return cfg;
+}
+function validateRows(cfg){
+  if(!cfg.src.db||!cfg.dst.db||cfg.links.some(r=>!r.src||!r.dst))throw Error('INCOMPLETE');
+}
+function catalogDialog(){
+  modal(t('دليل محركات قواعد البيانات','Database engine directory'),
+    '<p><bdi>catalog.sqlite · v'+esc(catalog.revision)+'</bdi> · '+num(catalog.directory.length)+' '+t('محركاً','engines')+'</p>'+
+    '<input id="findEngine" dir="auto" placeholder="'+t('ابحث باسم المحرك أو نوع البيانات','Search by engine name or model')+'">'+
+    '<div id="engineItems"></div><p class="small">'+t('وجود المحرك في الدليل لا يعني توفّر موصّل له. تعرض حقول الاتصال الموصّلات المنفّذة فقط.','Directory entries are references. Only implemented connectors appear in the form.')+'</p>');
+  const draw=()=>{
+    const search=val('findEngine').toLowerCase().trim();
+    const list=catalog.directory.filter(x=>[x.name,x.model,x.dialect].join(' ').toLowerCase().includes(search));
+    list.sort((a,b)=>Number(catalog.connectors.some(c=>c.engineId===b.id))-Number(catalog.connectors.some(c=>c.engineId===a.id)));
+    $('engineItems').innerHTML=list.map(row=>{
+      const ready=catalog.connectors.some(c=>c.engineId===row.id);
+      return '<div class="entry"><div><strong>'+bid(row.name)+'</strong> '+bid(row.versions||'')+
+        '<div class="muted small">'+esc(row.model||'—')+(row.types?' · '+row.types+' '+t('نوع بيانات','data types'):'')+'</div></div>'+
+        '<span class="pill '+(ready?'good':'')+'">'+(ready?t('موصّل متاح','Connector'):t('مرجع','Reference'))+'</span></div>';
+    }).join('')||'<p>'+t('لا توجد نتائج','No results')+'</p>';
+  };
+  $('findEngine').oninput=draw;draw();$('findEngine').focus();
+}
+function updateMode(side){
+  const mode=val(side+'Mode'),win=mode==='windows'||mode==='file';
+  $(side+'User').disabled=win;$(side+'Pass').disabled=win;$(side+'Eye').disabled=win;
+  $(side+'User').placeholder=win?t('حساب Windows الحالي','Current Windows user'):'';
+  $(side+'Pass').placeholder=win?'—':t('أدخل كلمة المرور','Enter password');
+  $(side+'Port').disabled=['windows','local','file'].includes(mode);
+  $('caSection').hidden=!keys.some(k=>$(k+'Mode')&&val(k+'Mode')==='tls');
+  $(side+'Security').innerHTML=icon('lock')+({file:t('ملف محلي','Local file'),pin:t('شهادة محلية مثبّتة','Pinned certificate'),windows:t('ذاكرة مشتركة مشفّرة','Encrypted shared memory'),local:t('ذاكرة مشتركة مشفّرة','Encrypted shared memory'),tcp:t('اتصال TLS موثّق','Verified TLS'),tls:t('اتصال TLS موثّق','Verified TLS')})[mode];
+}
+function renderTest(side){
+  const item=test[side]||{};
+  $(side+'Pill').innerHTML=pill(item.state||'idle');
+  $(side+'Pill').className='testState';
+  const msg=$(side+'Result');
+  msg.hidden=!item.error;msg.textContent=item.error?errorText(item.error):'';
+  if(item.state==='good')$(side+'Security').innerHTML=icon('shield')+bid(item.version);
+  else updateMode(side);
+}
+function card(side,cfg,secret){
+  const source=side==='src';
+  const c=spec(cfg.versionId);
+  if(!c)throw Error('VERSION');
+  const file=c.driver==='sqlite',hide=file?' hidden':'';
+  const captions={windows:t('Windows · اتصال محلي','Windows · Local connection'),local:t('SQL Server · اتصال محلي','SQL Server · Local connection'),tcp:t('SQL Server · شبكة TCP مشفّرة','SQL Server · TCP with TLS'),
+     pin:t('كلمة مرور · شهادة محلية مثبّتة','Password · Pinned local certificate'),tls:t('كلمة مرور · شهادة TLS موثوقة','Password · Trusted TLS certificate'),file:'SQLite'};
+  const modes=Object.fromEntries(c.modes.map(m=>[m,captions[m]]));
+  const engines=Object.fromEntries(catalog.connectors.map(v=>[v.driver,v.name]));
+  const versions=catalog.connectors.filter(v=>v.engineId===c.engineId);
+  const engineLabel=source?t('نوع المصدر','Source engine'):t('نوع الوجهة','Target engine');
+  $(side).innerHTML='<div class="cardtop">'+art(side,'card')+
+    label(engineLabel,combo(side+'Engine',engines),'engineType')+
+    label(t('الإصدار','Version'),'<select id="'+side+'Version">'+versions.map(v=>option(v.id,v.label)).join('')+'</select>','versionType')+'</div>'+
+    '<div class="formGrid"><div class="row"'+hide+'>'+label(t('المضيف','Host'),input(side+'Host','text','maxlength="253"'))+label(t('المنفذ','Port'),input(side+'Port','number','min="1" max="65535"'),'port')+'</div>'+
+    '<div'+hide+'>'+label(t('طريقة المصادقة','Authentication'),combo(side+'Mode',modes))+'</div>'+
+    '<div class="row auth"'+hide+'>'+label(t('اسم المستخدم','Username'),input(side+'User'))+
+    '<div class="field"><label for="'+side+'Pass"><span>'+t('كلمة المرور','Password')+'</span></label><div class="inputIcon">'+input(side+'Pass','password','maxlength="1024"')+iconButton(side+'Eye','eye',t('إظهار كلمة المرور','Show password'))+'</div></div></div>'+
+    (file?'<div class="fileInfo">'+icon('db')+'<div><strong>databases/</strong><p>'+t('اختر ملفات SQLite من مجلد المشروع. يتطلب النقل ملفات المصدر والوجهة المهيّأة بسجل HeteroSync.','Select SQLite files in the project folder. Replication requires a prepared HeteroSync journal pair.')+'</p></div></div>':'')+
+    '<div class="field"><label for="'+side+'Db"><span>'+(file?t('ملف القاعدة','Database file'):t('قاعدة البيانات','Database'))+'</span></label><div class="dbField">'+input(side+'Db','text','placeholder="'+t('اكتب الاسم أو اختر من القائمة','Type a name or browse')+'"')+
+    '<button id="'+side+'List">'+icon('db')+t('جلب القواعد','Browse')+'</button></div></div></div>'+
+    '<div class="result" id="'+side+'Result" role="alert" hidden></div><div class="cardfoot"><button id="'+side+'Test" class="test">'+icon('settings')+t('اختبار الاتصال','Test connection')+'</button><div id="'+side+'Pill"></div><div class="hint" id="'+side+'Security"></div></div>';
+  $(side+'Engine').value=c.driver;$(side+'Version').value=c.id;
+  for(const key of ['Host','Port','User','Mode','Db'])$(side+key).value=cfg[key.toLowerCase()];
+  $(side+'Pass').value=secret||'';
+  function changeType(next){
+    const same=c.driver===next.driver;
+    const base=next.driver==='sqlserver'?defaults.src:defaults.dst;
+    const replacement={host:next.driver==='sqlite'?'databases/':base.host,port:next.port,
+       mode:next.modes[0],user:'',db:same?val(side+'Db'):'',versionId:next.id};
+    if(!same)links.forEach(r=>r[side]='');
+    ca='';$('caFile').value='';$('caHint').textContent='';
+    test[side]=null;scope='all';
+    card(side,replacement,'');invalidate(side);renderMapping();
+  }
+  $(side+'Engine').onchange=()=>changeType(catalog.connectors.find(x=>x.driver===val(side+'Engine')));
+  $(side+'Version').onchange=()=>changeType(engine(side));
+  $(side+'Eye').onclick=()=>{
+    const p=$(side+'Pass'),show=p.type==='password';
+    p.type=show?'text':'password';
+    const btn=$(side+'Eye');
+    btn.innerHTML=icon(show?'eyeOff':'eye');
+    btn.title=show?t('إخفاء كلمة المرور','Hide password'):t('إظهار كلمة المرور','Show password');
+    btn.setAttribute('aria-label',btn.title);
+  };
+  $(side+'Mode').onchange=()=>{
+    $(side+'Pass').value='';ca='';$('caFile').value='';$('caHint').textContent='';
+    if(val(side+'Mode')==='windows')$(side+'User').value='';
+    updateMode(side); invalidate(side);
+  };
+  for(const field of ['Host','Port','User'])$(side+field).addEventListener('input',()=>{
+    $(side+'Pass').value='';
+    ca='';$('caFile').value='';$('caHint').textContent='';
+  });
+  $(side+'Test').onclick=()=>probe(side,false);
+  $(side+'List').onclick=()=>probe(side,true);
+  updateMode(side);renderTest(side);
+}
+
+function invalidate(side){
+  inspection=null;lastJob=null;dirty=true;
+  if(side){test[side]=null;renderTest(side);}
+  notice();
+}
+function setPairs(rows){
+  if(rows.length>32){notice(errorText('PAIR_LIMIT'));return;}
+  const first=rows.shift()||{src:'',dst:'',epoch:crypto.randomUUID()};
+  for(const side of keys)$(side+'Db').value=first[side];
+  $('epoch').value=first.epoch;
+  scope='all';links=rows;
+  for(const side of keys)invalidate(side);
+  renderMapping();
+}
+function scopeOptions(){
+  const items=pairRows();
+  $('scope').innerHTML=option('all',t('كل الأزواج','All pairs')+' ('+items.length+')')+
+    items.map((r,i)=>option(i,(i+1)+' · '+r.src+' → '+r.dst)).join('');
+  $('scope').value=scope;
+}
+function renderMapping(){
+  const path=route(),local=path?.adapter==='journal';
+  const label=t('أزواج قواعد البيانات','Database pairs');
+  const el=$('mapping');
+  el.innerHTML='<div class="line"><div><strong>'+label+'</strong> <b class="count">'+(1+links.length)+'</b>'+
+    '<p class="small">'+t('اختر عدة قواعد من «جلب القواعد» أو أضف زوجاً يدوياً.','Select multiple databases via Browse or add a pair manually.')+'</p></div>'+
+    '<div class="buttons"><select id="scope" aria-label="'+t('نطاق التشغيل','Run scope')+'" '+(!links.length?'hidden':'')+'></select>'+
+    button('addPair','plus',t('إضافة زوج','Add pair'))+'</div></div>'+
+    (links.length?'<div class="pairLabels"><span></span><span>'+t('المصدر','Source')+'</span><span></span><span>'+t('الوجهة','Destination')+'</span></div>'+
+      pairRows().map((r,i)=>'<div class="mappingRow"><b>'+String(i+1).padStart(2,'0')+'</b>'+
+      input('pairSrc'+i,'text','aria-label="SQL '+(i+1)+' · '+t('المصدر','Source')+'"')+icon('arrow','direction')+
+      input('pairDst'+i,'text','aria-label="SQL '+(i+1)+' · '+t('الوجهة','Target')+'"')+
+      '<div class="pairActions">'+(i?iconButton('up'+i,'refresh',t('تبديل الوجهة مع الصف السابق','Swap targets with previous row')):'')+
+      (!local?iconButton('epoch'+i,'tune',t('معرّف التدفق','Stream ID')):'')+
+      iconButton('del'+i,'x',t('حذف الزوج','Remove pair'))+'</div></div>').join('')+
+      '<p class="muted small">'+t('طابق الأسماء في كل صف قبل التشغيل. يجري تنفيذ الأزواج بالتتابع مع نقطة استئناف مستقلة لكل وجهة.','Check the names on each row. Pairs run sequentially with independent checkpoints.')+'</p>':'')+
+    (!path?'<div class="notice">'+esc(errorText('NO_ROUTE'))+'</div>':'');
+  $('scan').closest('label').hidden=local;$('epoch').closest('label').hidden=local;
+  $('advancedFields').querySelector('p').hidden=local;
+  $('advanced').querySelector('summary small').textContent=local?t('سجل SQLite، حد الدفعة، فترة المتابعة','SQLite journal, batch limit and polling'):t('التقاط التغييرات، حجم الدفعة، فترة المتابعة','Change capture, batch limit and polling');
+  $('inspect').disabled=!path;
+  $('addPair').disabled=links.length>=31;
+  $('addPair').onclick=()=>{
+    setPairs([...pairRows(),{src:'',dst:'',epoch:crypto.randomUUID()}]);
+    $('pairSrc'+links.length).focus();
+  };
+  scopeOptions();
+  $('scope').onchange=()=>{scope=val('scope');inspection=null;lastJob=null;};
+  if(!links.length)return;
+  pairRows().forEach((r,i)=>{
+    for(const side of keys){
+      const box=$('pair'+(side==='src'?'Src':'Dst')+i);
+      box.value=r[side];
+      box.oninput=e=>{
+        e.stopPropagation();
+        if(i)links[i-1][side]=box.value.trim();else $(side+'Db').value=box.value;
+        invalidate(side);scopeOptions();
+      };
+    }
+    if(i)$('up'+i).onclick=()=>{
+      const rows=pairRows();
+      [rows[i-1].dst,rows[i].dst]=[rows[i].dst,rows[i-1].dst];
+      setPairs(rows);
+    };
+    $('del'+i).onclick=()=>setPairs(pairRows().filter((_,n)=>n!==i));
+    if($('epoch'+i))$('epoch'+i).onclick=()=>{
+      const row=pairRows()[i];
+      modal(t('معرّف تدفق الزوج ','Pair stream ID ')+(i+1),input('linkEpoch')+'<div class="buttons"><button id="applyEpoch" class="primary">'+t('تطبيق','Apply')+'</button></div>');
+      $('linkEpoch').value=row.epoch;
+      $('applyEpoch').onclick=()=>{
+        if(!val('linkEpoch').trim())return;
+        if(i)links[i-1].epoch=val('linkEpoch').trim();else $('epoch').value=val('linkEpoch').trim();
+        invalidate();close();
+      };
+    };
+  });
+}
+function renderSettings(cfg,secret={}){
+  links=structuredClone(cfg.links||[]);
+  $('advanced').querySelector('summary').innerHTML=icon('tune')+t('إعدادات متقدمة','Advanced settings')+'<small>'+t('التقاط التغييرات، حجم الدفعة، فترة المتابعة','Change capture, batch limit and polling')+'</small>'+icon('down');
+  $('advancedFields').innerHTML=label(t('التقاط التغييرات CDC','CDC capture'),combo('scan',{manual:t('مسح يدوي لكل دورة','Manual scan each cycle'),agent:'SQL Server Agent'}))+
+    label(t('حد الدفعة (صور السجل)','Batch limit (images)'),input('cap','number','min="1" max="100000"'))+
+    label(t('فترة المتابعة (ثانية)','Poll interval (seconds)'),input('poll','number','min="1" max="3600"'))+
+    label(t('معرّف تدفق المزامنة','Stream epoch'),input('epoch'),'wide')+
+    '<p class="wide">'+t('احتفظ بمعرّف التدفق عند الاستئناف. يتطلب المسح اليدوي صلاحية تشغيل sys.sp_cdc_scan وتوقف مهمة الالتقاط التلقائي.','Keep the same epoch when resuming. Manual scanning requires sys.sp_cdc_scan permission and no active capture job.')+'</p>'+
+    '<div id="caSection" class="wide" hidden>'+label(t('شهادة CA إضافية لـ MySQL (اختيارية، PEM)','Additional MySQL CA (optional PEM)'),'<input type="file" id="caFile" accept=".pem,.crt">')+'<small id="caHint"></small></div>';
+  for(const id of ['epoch','scan','cap','poll'])$(id).value=cfg[id];
+  $('caHint').textContent=ca?t('شهادة محمّلة في الذاكرة','Certificate loaded in memory'):'';
+  $('caFile').onchange=async()=>{
+    invalidate('dst');ca='';$('caHint').textContent='';
+    const f=$('caFile').files[0];if(!f)return;
+    if(f.size>65000){notice(errorText('CERT'));return;}
+    const pem=await f.text();
+    if(!pem.includes('BEGIN CERTIFICATE')||pem.includes('PRIVATE KEY')){notice(errorText('CERT'));return;}
+    ca=pem;$('caHint').textContent=t('الشهادة لهذه الجلسة فقط','Certificate for this session only');
+  };
+  $('bridge').innerHTML=icon('arrow','direction');
+  keys.forEach(side=>card(side,cfg[side],secret[side]));
+  $('privacy').innerHTML=icon('shield')+t('تُحفظ إعدادات الاتصال دون كلمات المرور.','Profiles are saved without passwords.');
+  $('save').innerHTML=icon('save')+t('حفظ الإعدادات','Save profile');
+  $('inspect').innerHTML=t('فحص ومتابعة','Inspect & continue')+icon('arrow','direction');
+  renderMapping();
+  $('settings').oninput=e=>{
+    if(e.target.id==='scope'||e.target.id.endsWith('Engine')||e.target.id.endsWith('Version'))return;
+    if(links.length&&e.target.id.endsWith('Db')){
+      $(e.target.id==='srcDb'?'pairSrc0':'pairDst0').value=e.target.value;scopeOptions();
+    }
+    const side=keys.find(k=>e.target.id.startsWith(k));
+    if(e.target.id.endsWith('Pass')){inspection=null;lastJob=null;test[side]=null;renderTest(side);notice();}
+    else invalidate(side);
+  };
+}
+function profiles(){
+  $('profiles').innerHTML='<button id="catalogButton" class="bare">'+icon('db')+'<span>'+t('الكتالوج','Catalog')+' <bdi>v'+esc(catalog.revision)+'</bdi></span></button><div class="profileBox">'+icon('layers')+'<select id="profile" aria-label="'+t('إعداد الاتصال','Connection profile')+'">'+
+    Object.entries(saved).map(([k,v])=>option(k,v.name)).join('')+
+    (selected?'':option('',settings.name))+'</select></div>'+
+    iconButton('editProfile','edit',t('تعديل الإعداد','Edit profile'))+
+    iconButton('newProfile','plus',t('إعداد جديد','New profile'));
+  $('catalogButton').onclick=catalogDialog;
+  $('profile').value=selected;
+  if(settings.name)$('profile').selectedOptions[0].textContent=settings.name;
+  $('profile').onchange=()=>{
+    const key=val('profile');$('profile').value=selected;
+    guardChange(()=>choose(key));
+  };
+  $('editProfile').onclick=()=>profileModal(false);
+  $('newProfile').onclick=()=>guardChange(()=>profileModal(true));
+}
+function guardChange(fn){
+  if(!dirty)return fn();
+  confirmDialog(t('تجاهل التعديلات؟','Discard edits?'),'<p>'+t('لم تحفظ التغييرات في الإعداد الحالي.','This profile has unsaved changes.')+'</p>',t('تجاهل','Discard'),fn);
+}
+function choose(k,draft=null){
+  scope='all';runConfig=null;
+  selected=k;settings=structuredClone(draft||saved[k]);inspection=null;lastJob=null;test={};ca='';dirty=!k;
+  if(k)localStorage.setItem('hs-profile',k);
+  renderSettings(settings);
+  navigate('settings');
+}
+function profileModal(create){
+  const title=create?t('إعداد اتصال جديد','New connection profile'):t('تعديل الإعداد','Edit profile');
+  const remove=!create && selected && Object.keys(saved).length>1;
+  modal(title,label(t('اسم الإعداد','Profile name'),'<input id="profileName" maxlength="64" dir="auto">')+
+    (create?'<p>'+t('سيُنشأ إعداد مستقل بمعرّف تدفق جديد. لاستئناف نقل سابق، أدخل معرّفه في الإعدادات المتقدمة.','New profiles get a new epoch. To resume a previous stream, supply its epoch in Advanced settings.')+'</p>':'')+
+    '<div class="buttons">'+(remove?'<button class="danger" id="delProfile">'+icon('clear')+t('حذف الإعداد','Delete profile')+'</button>':'')+
+    '<button id="nameSave" class="primary">'+t('متابعة','Continue')+'</button></div>');
+  $('profileName').value=create?'':settings.name;$('profileName').focus();
+  $('profileName').onkeydown=e=>{if(e.key==='Enter')$('nameSave').click();};
+  $('nameSave').onclick=()=>{
+    const name=val('profileName').trim();if(!name){$('profileName').focus();return;}
+    close();
+    if(create){
+      const draft=structuredClone(defaults);draft.name=name;
+      draft.epoch=crypto.randomUUID();draft.src.db='';draft.dst.db='';draft.dst.user='';
+      choose('',draft);
+    }else{settings.name=name;dirty=true;inspection=null;profiles();$('profile').selectedOptions[0].textContent=name;notify(t('اضغط حفظ الإعدادات للتثبيت','Save the profile to apply your edit'));}
+  };
+  if(remove)$('delProfile').onclick=()=>confirmDialog(t('حذف الإعداد؟','Delete the profile?'),'<p>'+t('سيُحذف الإعداد المحلي فقط. لن تُحذف أي قاعدة بيانات.','Only this local profile will be removed. No database will be deleted.')+'</p>',t('حذف','Delete'),async()=>{
+    await guarded('delProfile',async()=>{await api('remove',{id:selected});delete saved[selected];choose(Object.keys(saved)[0]);});
+  },{danger:true});
+}
+function renderHeader(){
+  $('toast').hidden=true;
+  document.documentElement.lang=lang;document.documentElement.dir=t('rtl','ltr');
+  const titles=[t('إعدادات الاتصال','Connection settings'),t('إدارة المزامنة','Sync management'),t('سجل العمليات','Activity log')];
+  $('nav').innerHTML=views.map((v,i)=>'<button id="tab-'+v+'" '+(page===v?'class="selected" aria-current="page"':'')+'>'+icon(v)+titles[i]+(v==='manage'&&active?'<small></small>':'')+'</button>').join('');
+  views.forEach(v=>$('tab-'+v).onclick=()=>navigate(v));
+  $('title').textContent=titles[views.indexOf(page)];document.title=$('title').textContent+' · HeteroSync';
+  $('subtitle').textContent=({
+    settings:t('اختر نوع القاعدة والإصدار، ثم أدخل بيانات الاتصال واربط كل مصدر بوجهته.','Select engines and versions, enter credentials and pair the databases.'),
+    manage:t('تابع نقل التغييرات لكل زوج وتحقّق من تطابق الصفوف.','Monitor changes for each database pair and check row parity.'),
+    history:t('آخر 100 عملية من هذه الواجهة على الجهاز الحالي.','The last 100 console jobs on this machine.')
+  })[page];
+  $('language').innerHTML=icon('globe')+t('English','العربية');
+  $('help').innerHTML=icon('help');$('help').title=t('دليل الاستخدام','Quick guide');$('help').setAttribute('aria-label',$('help').title);
+  $('profiles').hidden=page!=='settings';
+  if(page==='settings'&&settings)profiles();
+}
+function navigate(view){
+  if(busy||!ready)return;
+  page=view;notice();
+  views.forEach(v=>$(v).hidden=v!==page);
+  renderHeader();
+  if(view==='manage')renderManage();
+  if(view==='history')renderHistory();
+  window.scrollTo({top:0});
+}
+async function guarded(btn,fn){
+  if(busy||!ready)return;
+  busy=true;notice();
+  const button=$(btn),old=button?.innerHTML;
+  if(button)button.innerHTML=icon('spin','spinner')+t('جارٍ التنفيذ','Working');
+  for(const el of document.querySelectorAll('main, header'))el.inert=true;
+  try{await fn();}catch(e){notice(errorText(e.message));}
+  finally{
+    if(button)button.innerHTML=old;
+    for(const el of document.querySelectorAll('main, header'))el.inert=false;
+    busy=false;
+  }
+}
+async function probe(side,list){
+  await guarded(side+(list?'List':'Test'),async()=>{
+    const raw=secrets();
+    const secret={[side]:raw[side]};if(val(side+'Mode')==='tls')secret.ca=ca;
+    test[side]={state:'busy'};renderTest(side);
+    try{
+      const endpointData=endpoint(side);
+      const names=list?['']:[...new Set(pairRows().map(r=>r[side]).filter(Boolean))];
+      if(!names.length)throw Error('INCOMPLETE');
+      let result;
+      for(const db of names){
+        result=await api(list?'list':'test',{side,endpoint:{...endpointData,db},secrets:secret});
+      }
+      if(list){test[side]=null;pickDatabase(side,result.databases);}
+      else{test[side]={state:'good',version:result.version};notify(t('عدد القواعد المتصلة: ','Connected databases: ')+names.length);}
+    }catch(e){test[side]={state:'bad',error:e.message};inspection=null;}
+    renderTest(side);
+  });
+}
+function pickDatabase(side,items){
+  const chosen=new Set(pairRows().map(r=>r[side]).filter(v=>items.includes(v)));
+  modal(t('اختر قواعد البيانات','Select databases')+' · '+engine(side).name,
+    '<input id="filterDb" dir="auto" placeholder="'+t('بحث بالاسم','Search by name')+'">'+
+    '<div class="line pickTools"><button id="selectShown" class="bare">'+t('تحديد المعروض','Select visible')+'</button><button id="clearShown" class="bare">'+t('مسح التحديد','Clear selection')+'</button></div>'+
+    '<div class="listDB" id="dbOptions"></div><div class="line pickFooter"><span id="picked"></span><button class="primary" id="useDb">'+t('تطبيق الاختيار','Apply selection')+'</button></div>');
+  const shown=()=>items.filter(x=>x.toLowerCase().includes(val('filterDb').toLowerCase()));
+  const update=()=>{
+    $('picked').textContent=t('المحدد: ','Selected: ')+chosen.size+' / 32';
+    $('useDb').disabled=!chosen.size||chosen.size>32;
+  };
+  const refresh=()=>{
+    const filtered=shown();
+    $('dbOptions').innerHTML=filtered.map((n,i)=>'<label class="pick" dir="ltr"><input type="checkbox" data-idx="'+i+'" '+(chosen.has(n)?'checked':'')+'>'+icon('db')+esc(n)+'</label>').join('')||'<p>'+t('لا توجد نتائج','No databases found')+'</p>';
+    for(const btn of $('dbOptions').querySelectorAll('input'))btn.onchange=()=>{
+      const name=filtered[Number(btn.dataset.idx)];
+      if(btn.checked)chosen.add(name);else chosen.delete(name);
+      update();
+    };
+    update();
+  };
+  $('selectShown').onclick=()=>{shown().forEach(n=>chosen.add(n));refresh();};
+  $('clearShown').onclick=()=>{chosen.clear();refresh();};
+  $('useDb').onclick=()=>{
+    const rows=pairRows(),other=side==='src'?'dst':'src';
+    for(const row of rows)if(!chosen.has(row[side]))row[side]='';
+    for(const name of chosen){
+      if(rows.some(r=>r[side]===name))continue;
+      let row=rows.find(r=>!r[side]&&r[other]===name)||rows.find(r=>!r[side]);
+      if(!row){row={src:'',dst:'',epoch:crypto.randomUUID()};rows.push(row);}
+      row[side]=name;
+    }
+    close();setPairs(rows.filter(r=>r.src||r.dst));
+  };
+  refresh();$('filterDb').oninput=refresh;$('filterDb').focus();
+}
+async function saveProfile(){
+  const cfg=config();
+  validateRows(cfg);
+  const result=await api('save',{id:selected,config:cfg});
+  selected=result.id;saved[selected]=cfg;settings=cfg;dirty=false;inspection=null;
+  localStorage.setItem('hs-profile',selected);profiles();
+}
+$('save').onclick=()=>guarded('save',async()=>{await saveProfile();notify(t('حُفظ الإعداد دون كلمات المرور','Profile saved without passwords'));});
+$('inspect').onclick=async()=>{
+  let ok=false;
+  await guarded('inspect',async()=>{
+    if(active)throw Error('BUSY');
+    const cfg=selectedConfig();
+    validateRows(cfg);
+    for(const side of keys){
+      try{
+        const s=secrets();
+        const result=await api('test',{side,endpoint:cfg[side],secrets:{[side]:s[side],ca:cfg[side].mode==='tls'?s.ca:''}});
+        test[side]={state:'good',version:result.version};
+      }catch(e){test[side]={state:'bad',error:e.message};inspection=null;renderTest(side);return;}
+      renderTest(side);
+    }
+    inspection=null;
+    const info=await api('inspect',{config:cfg,secrets:secrets()});
+    inspection=info;runConfig=cfg;lastJob=null;ok=true;
+  });
+  if(ok)navigate('manage');
+};
+$('language').onclick=()=>{
+  const cfg=ready?config():null,cred=ready?secrets():{};
+  lang=t('en','ar');localStorage.setItem('hs-language',lang);renderHeader();
+  if(ready){renderSettings(cfg,cred);navigate(page);}else notice(errorText('SESSION'));
+};
+$('help').onclick=()=>modal(t('دليل المزامنة','Sync guide'),
+  '<p>'+t('١. اختر إعداداً محفوظاً أو أنشئ إعداداً جديداً. حدّد المضيف وطريقة المصادقة ثم اجلب القواعد أو اكتب أسماءها.','1. Choose or create a profile. Select hosts and authentication, then browse databases or enter their names.')+'</p>'+
+  '<p>'+t('٢. اختر نوع المحرك وإصداره من الكتالوج. استخدم جلب القواعد لتحديد عدة قواعد ثم راجع كل زوج. يدعم النقل SQL Server 2022 إلى MySQL 8.4 أو 8.0.43، أو زوج SQLite مهيأ بسجل المشروع. يُنقل الجدولان hs_parent وhs_child معاً فقط.','2. Choose an engine and version from the catalog. Browse to select multiple databases and review each mapping. Sync routes: SQL Server 2022 to MySQL 8.4 or 8.0.43, or a prepared SQLite journal pair. Only hs_parent and hs_child are replicated.')+'</p>'+
+  '<p>'+t('٣. تتطلب القواعد الجديدة مخطط المشروع وCDC. راجع docs/live.ar.md وملفي heterosync/sql/replication/source.sql وheterosync/sql/replication/target.sql قبل تهيئة قواعد فارغة. لا تنشئ الواجهة جداول ولا تمسحها.','3. New databases must already have the project schema and CDC. Review docs/live.ar.md, heterosync/sql/replication/source.sql and heterosync/sql/replication/target.sql before preparing empty databases. This console never creates or drops tables.')+'</p>'+
+  '<p>'+t('٤. اختر فحص ومتابعة لمراجعة البصمة وحالة الجدولين. ابدأ بمزامنة واحدة أو متابعة مستمرة. عند إيقاف المتابعة تُستكمل الدفعة الحالية أولاً.','4. Inspect the schema and checkpoint before starting. Choose one cycle or continuous sync. Stopping finishes the current batch first.')+'</p>'+
+  '<p>'+t('تُحفظ الإعدادات والسجل محلياً. لا تُحفظ كلمات المرور. إغلاق تبويب المتصفح لا يوقف المتابعة؛ أوقفها من الإدارة ثم أغلق نافذة التشغيل.','Profiles and history stay local. Passwords are not saved. Closing the browser tab does not stop the worker; stop it in Sync management before closing the launcher.')+'</p>');
+
+function button(id,i,label,cls=''){
+  return '<button id="'+id+'" class="'+cls+'">'+icon(i)+label+'</button>';
+}
+function empty(i,text,more='',buttonHtml=''){
+  return '<div class="panel empty block">'+icon(i)+'<h2>'+text+'</h2><p>'+more+'</p>'+buttonHtml+'</div>';
+}
+function jobInfo(job){
+  const info=[
+    [t('الإعداد','Profile'),esc(job.name)],
+    [t('المصدر','Source'),bid(job.sourceHost+' / '+job.src)],
+    [t('الوجهة','Destination'),bid(job.targetHost+' / '+job.dst)],
+    [t('بدأت','Started'),esc(date(job.started))],
+    [t('الحالة','Status'),pill(job.status)],
+    [t('التغييرات','Events'),num(job.events)],
+    [t('المعاملات','Commits'),num(job.commits)],
+    [t('الدفعات','Batches'),num(job.batches)],
+    [t('الدورات','Cycles'),num(job.cycles)],
+    [t('الالتقاط','Capture'),job.adapter==='journal'?'SQLite journal':job.scan==='agent'?'SQL Server Agent':t('يدوي','Manual')],
+    [t('حد الدفعة','Batch limit'),num(job.cap)],
+    [t('الموضع','Checkpoint'),'<code>'+esc(job.position||'—')+'</code>'],
+    [t('البصمة','Fingerprint'),'<code>'+esc(job.plan)+'</code>']
+  ];
+  if(job.ms!=null)info.push([t('المدة','Duration'),num(job.ms)+' ms']);
+  if(job.snapshot!=null)info.push([t('صفوف اللقطة','Snapshot rows'),num(job.snapshot)]);
+  modal(actionText(job.action),'<dl>'+info.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl>'+
+    (job.error?'<p class="notice">'+esc(errorText(job.error))+'</p>':'')+
+    mappingReport(job.items)+(job.parity?tableReport(job.parity):''));
+}
+function mappingReport(items){
+  if(!items)return '';
+  const heads=[t('المصدر','Source'),t('الوجهة','Target'),t('الحالة','Status'),t('الأحداث','Events'),t('متطابق','Matched'),t('الفروق','Differences'),t('نقطة الاستئناف','Checkpoint')];
+  return '<div class="tablebox"><table><thead><tr>'+heads.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+
+    items.map(r=>{
+      const data=Object.values(r.parity||{});
+      const ok=data.length?data.reduce((n,row)=>n+row.matched,0):null;
+      const diff=data.length?data.reduce((n,row)=>n+row.different+row.extra+row.missing,0):null;
+      return '<tr><td>'+bid(r.source)+'</td><td>'+bid(r.target)+'</td><td>'+(r.status?pill(r.status):t('تم الفحص','Inspected'))+'</td><td>'+num(r.events)+'</td><td>'+num(ok)+'</td><td>'+num(diff)+'</td><td><code>'+esc(r.position||'—')+'</code></td></tr>';
+    }).join('')+'</tbody></table></div>';
+}
+function tableReport(parity){
+  const head=parity?[t('الجدول','Table'),t('متطابق','Matched'),t('مفقود','Missing'),t('زائد','Extra'),t('مختلف','Different')]:
+    [t('الجدول','Table'),t('صفوف المصدر','Source rows'),t('صفوف الوجهة','Destination rows')];
+  const rows=Object.entries(parity||inspection.counts);
+  return '<div class="tablebox"><table><thead><tr>'+head.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+
+    rows.map(([name,r])=>'<tr><td><code>'+esc(name)+'</code></td>'+(parity?[r.matched,r.missing,r.extra,r.different]:r).map(x=>'<td>'+num(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+}
+function flowSide(job,side){
+  const source=side==='src';
+  const host=job?(source?job.sourceHost:job.targetHost):runConfig[side].host;
+  const group=(job||inspection)?.items;
+  const db=group?num(group.length)+t(' قواعد',' databases'):job?job[side]:runConfig[side].db;
+  const name=job?.engines?.[source?0:1]||spec(runConfig?.[side]?.versionId)?.name||(source?'SQL Server':'MySQL');
+  return '<div>'+art(side,'management')+'<div><span class="muted small">'+esc(name)+' '+esc(inspection?.[side]||'')+'</span><br>'+bid(db)+'<p class="small">'+bid(host)+'</p></div></div>';
+}
+function renderManage(){
+  const el=$('manage'),j=active||lastJob;
+  if(!inspection&&!j){
+    el.innerHTML=empty('settings',t('افحص الاتصالين أولاً','Inspect both connections first'),t('أدخل بيانات الاتصال واختر «فحص ومتابعة» لمراجعة المخطط.','Enter credentials and choose Inspect & continue to validate the schema.'),button('back','settings',t('إعدادات الاتصال','Connection settings'),'primary'));
+    $('back').onclick=()=>navigate('settings');return;
+  }
+  const jobCurrent=inspection&&j?.plan===inspection.plan;
+  const needsInit=inspection&&!inspection.position;
+  const controls=active?button('stop','stop',t('إيقاف العملية','Stop job'),'danger'):
+    !inspection?button('back','refresh',t('إعادة الفحص','Inspect again')):
+    needsInit?button('bootstrap','layers',actionText('bootstrap'),'primary'):
+    button('compare','shield',actionText('compare'))+button('follow','refresh',actionText('follow'))+button('once','play',actionText('once'),'primary');
+  const stats=j?.parity?[
+    [t('صفوف متطابقة','Matched rows'),'matched'],[t('صفوف مفقودة','Missing rows'),'missing'],
+    [t('صفوف زائدة','Extra rows'),'extra'],[t('صفوف مختلفة','Different rows'),'different']
+  ].map(([label,key])=>[label,Object.values(j.parity).reduce((n,r)=>n+r[key],0)]):
+    [[t('أحداث التغيير','Change events'),j?.events],[t('معاملات المصدر','Source commits'),j?.commits],[t('دفعات منقولة','Batches applied'),j?.batches],[t('دورات المزامنة','Sync cycles'),j?.cycles]];
+  const position=j?.position||inspection?.position;
+  const group=(j||inspection)?.items;
+  const capture=(j||inspection)?.adapter==='journal'?t('سجل SQLite','SQLite journal'):(j?.scan||val('scan'))==='agent'?'SQL Server Agent':t('مسح CDC يدوي','Manual CDC scan');
+  el.innerHTML='<article class="panel block"><div class="line"><h2>'+esc(j?.name||settings.name)+'</h2>'+
+    (j?'<div class="syncState">'+(active?icon('spin','spinner')+phaseText(j):actionText(j.action))+' '+pill(j.status)+'</div>':
+    '<span class="pill good">'+(needsInit?t('جاهز للنسخة الأولية','Ready for snapshot'):t('جاهز للمزامنة','Ready to sync'))+'</span>')+
+    '</div><div class="flow">'+flowSide(j,'src')+icon('arrow','direction')+flowSide(j,'dst')+'</div>'+
+    mappingReport(group)+'<div class="strip"><div class="hint">'+icon('tune')+capture+' · '+t('حد الدفعة ','Batch limit ')+num(j?.cap||val('cap'))+'</div>'+controls+'</div></article>'+
+    (j?.error?'<div class="notice">'+esc(errorText(j.error))+'</div>':'')+
+    (j?'<div class="stats">'+stats.map(([name,n])=>'<div class="panel"><span class="muted">'+name+'</span><strong>'+num(n)+'</strong></div>').join('')+'</div>':'')+
+    (j?'<div class="line block panel"><span>'+esc(date(j.started))+' · '+(j.ms!=null?num(j.ms)+' ms':phaseText(j))+
+     (j.snapshot!=null?' · '+num(j.snapshot)+' '+t('صف','rows'):'')+'</span>'+button('jobDetails','history',t('تفاصيل العملية','Job details'))+'</div>':'')+
+    ((inspection&&(!j||jobCurrent))||j?.parity?'<article class="panel block"><div class="line"><h2>'+(j?.parity?t('نتيجة المقارنة','Comparison result'):t('الجداول عند آخر فحص','Tables at last inspection'))+'</h2>'+(!active?button('recheck','refresh',t('تحديث الفحص','Reinspect'),'bare'):'')+'</div>'+
+      tableReport(j?.parity)+(group?'':'<div class="strip"><span>'+t('نقطة الاستئناف','Checkpoint')+'</span><code>'+esc(position||'—')+'</code></div>')+
+      '<details><summary>'+t('بصمة المخطط','Schema fingerprint')+icon('down')+'</summary><code>'+esc(j?.plan||inspection.plan)+'</code></details></article>':'');
+  for(const key of ['follow','once','compare','bootstrap'])if($(key))$(key).onclick=()=>requestStart(key);
+  if($('stop')){$('stop').disabled=!!active.stopping;$('stop').onclick=stopJob;}
+  if($('back'))$('back').onclick=()=>navigate('settings');
+  if($('jobDetails'))$('jobDetails').onclick=()=>jobInfo(j);
+  if($('recheck'))$('recheck').onclick=()=>{
+    if(!inspection)navigate('settings');else $('inspect').click();
+  };
+}
+function requestStart(action){
+  const freeze=action==='bootstrap'||action==='compare';
+  const explanation={
+    bootstrap:t('ستُنسخ بيانات الجدولين إلى وجهة مهيأة وفارغة فقط، مع إنشاء علامة التزام.','Copy both tables to an initialized, empty schema only. A commit marker will be created.'),
+    once:t('سيُطبَّق ما تم التقاطه من إدراج وتعديل وحذف حتى نهاية هذه الدورة.','Apply captured inserts, updates and deletes through the current cycle.'),
+    follow:t('ستتكرّر المزامنة بما يشمل الحذف حتى تطلب الإيقاف. فترة الانتظار بالثواني: ','Apply changes including deletes until stopped. Waiting interval in seconds: ')+esc(val('poll')),
+    compare:t('مقارنة للقراءة فقط بين محتويات الجدولين الآن، دون نقل تغييرات أو إنشاء علامة CDC جديدة.','Compare current table contents without applying changes or creating a new CDC marker.')
+  }[action];
+  const rows=inspection.items||[inspection];
+  const summary=rows.map(r=>'<p dir="ltr">'+esc(runConfig.src.host+' / '+r.source)+' → '+esc(runConfig.dst.host+' / '+r.target)+'</p>').join('');
+  const batch=rows.length>1?'<p>'+t('كل زوج مستقل. إذا فشل زوج تتوقف المجموعة ولا تُلغى عمليات الأزواج السابقة.','Pairs commit independently. A failure stops the group without rolling back earlier pairs.')+'</p>':'';
+  confirmDialog(actionText(action),summary+'<p>'+explanation+'</p><p><code>hs_parent · hs_child</code></p>'+batch,t('بدء العملية','Start job'),async()=>{
+    await guarded(action,async()=>{
+      const r=await api('start',{action,config:runConfig,secrets:secrets(),plan:inspection.plan,ticket:inspection.ticket,paused:freeze});
+      lastJob=null;promptAction=r.id;
+    });
+    await poll(true);
+  },{freeze});
+}
+async function stopJob(){
+  if(!active)return;
+  const id=active.id;
+  await guarded('stop',async()=>{await api('stop',{id});notify(t('تم طلب الإيقاف بعد الدفعة الحالية','Stop requested after the current batch'));});
+  await poll(true);
+}
+function renderHistory(){
+  const el=$('history');
+  const jobs=active?[active,...records]:records;
+  if(!jobs.length){el.innerHTML=empty('history',t('لا توجد عمليات مسجّلة','No activity yet'),t('ستظهر هنا نتائج المزامنة والمقارنة المنفّذة من الواجهة.','Sync jobs and comparisons run from this console will appear here.'));return;}
+  const heads=[t('وقت البدء','Started'),t('الإعداد','Profile'),t('العملية','Action'),t('الحالة','Status'),t('الأحداث','Events'),t('المدة','Duration'),''];
+  el.innerHTML='<div class="panel block"><div class="line"><h2>'+t('العمليات','Jobs')+' ('+jobs.length+')</h2>'+button('export','download',t('تصدير JSON','Export JSON'))+'</div>'+
+    '<div class="tablebox"><table><thead><tr>'+heads.map(k=>'<th>'+k+'</th>').join('')+'</tr></thead><tbody>'+
+    jobs.map((j,i)=>'<tr><td>'+esc(date(j.started))+'</td><td>'+esc(j.name)+'</td><td>'+actionText(j.action)+'</td><td>'+pill(j.status)+'</td><td>'+num(j.events)+'</td><td>'+ (j.ms==null?'—':num(j.ms)+' ms')+'</td><td><button class="bare" data-job="'+i+'">'+t('تفاصيل','Details')+'</button></td></tr>').join('')+
+    '</tbody></table></div></div>';
+  for(const btn of el.querySelectorAll('[data-job]'))btn.onclick=()=>jobInfo(jobs[Number(btn.dataset.job)]);
+  $('export').onclick=()=>{
+    const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(jobs,null,2)],{type:'application/json'}));
+    link.download='HeteroSync-history.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500);
+  };
+}
+let pending=0;
+async function poll(force=false){
+  clearTimeout(refreshTimer);
+  const seq=++pending;
+  try{
+    if(!ready||busy)return;
+    const data=await api('status');
+    if(seq!==pending||busy)return;
+    const was=active,previous=records[0]?.id;
+    active=data.active;records=data.history;
+    const last=records.find(j=>j.id===(promptAction||was?.id));
+    if(last&&!active){
+      if(page==='manage')lastJob=last;
+      if(last.action==='bootstrap'||last.status==='failed')inspection=null;
+      promptAction=null;
+      if(page!=='manage')notify(actionText(last.action)+' · '+statusText(last.status));
+    }
+    if(offline){offline=false;notice();}
+    if(force||active||was||previous!==records[0]?.id){
+      if(!!was!==!!active)renderHeader();
+      if(page==='history')renderHistory();
+      if(page==='manage')renderManage();
+    }
+  }catch(e){if(!offline){offline=true;notice(errorText(e.message));}}
+  finally{if(pending===seq&&ready)refreshTimer=setTimeout(poll,active?1100:4500);}
+}
+async function init(){
+  renderHeader();
+  try{
+    const data=await api('init');
+    if(!data.catalog)throw Error('RESTART');
+    catalog=data.catalog;
+    saved=data.profiles;defaults=data.defaults;records=data.history;active=data.active;
+    const k=localStorage.getItem('hs-profile');
+    ready=true;choose(Object.hasOwn(saved,k)?k:Object.keys(saved)[0]);
+    if(active)navigate('manage');
+    refreshTimer=setTimeout(poll,1100);
+  }catch(e){$('settings').hidden=true;notice(errorText(e.message));}
+}
+init();

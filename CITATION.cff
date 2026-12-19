@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "Please cite the software version and the exact commit used for your experiments."
+title: "HeteroSync: One-way database replication and compatibility research"
+type: software
+version: "0.5.0"
+license: MIT
+authors:
+  - family-names: "Al-Slfi"
+    given-names: "Saddam"
+    website: "https://github.com/saddamalsalfi"
+repository-code: "https://github.com/saddamalsalfi/HeteroSync"
+abstract: >-
+  HeteroSync combines metadata discovery, schema compatibility analysis and
+  checkpointed one-way replication for a restricted two-table schema. A bilingual
+  console manages multiple database pairs. The offline laboratory distinguishes
+  SQLite experiments, simulated inputs, metadata checks, injected failures and
+  a loopback TLS experiment from live SQL Server to MySQL operation.
+keywords:
+  - database replication
+  - change data capture
+  - metadata discovery
+  - schema compatibility
+  - SQL Server
+  - MySQL
+  - SQLite

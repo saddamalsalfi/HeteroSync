@@ -1,0 +1,54 @@
+name: Verify HeteroSync
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Offline verification / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install optional drivers for mocked tests
+        run: python -m pip install -r requirements.txt
+      - name: Verify catalog and console assets
+        run: |
+          python scripts/checksums.py
+          node --check heterosync/desk/web/app.js
+          python -m heterosync info
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+      - name: Run isolated discovery and planner examples
+        run: |
+          python examples/demo.py
+          python examples/plan_demo.py
+      - name: Run offline lab
+        run: python -m heterosync.lab runs/ci
+      - name: Audit all 25 cases
+        run: python -m heterosync.audit runs/ci
+      - name: Test installed wheel outside checkout
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip wheel --no-deps . -w dist
+          python -m pip install --no-deps dist/*.whl
+          cd "$RUNNER_TEMP"
+          heterosync info
+          python -m heterosync.demo databases/tutorial
+          python -m heterosync init
+          python -m heterosync.metadata scan sqlite tutorial --file databases/tutorial/source.sqlite

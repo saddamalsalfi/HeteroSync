@@ -1,0 +1,76 @@
+# HeteroSync | واجهة المزامنة · Sync console
+
+## العربية
+
+### اختيار عدة قواعد من الكتالوج
+
+إذا كانت الواجهة السابقة مفتوحة، أوقف أي متابعة نشطة وانتظر اكتمال الدفعة، ثم اضغط Ctrl+C في نافذة التشغيل وافتح [Start-HeteroSync.cmd](../Start-HeteroSync.cmd) من جديد. تحديث التبويب وحده لا يحمّل الخادم الجديد.
+
+1. اختر **نوع المصدر** و**نوع الوجهة** والإصدار لكل منهما قبل إدخال بيانات الاتصال. تعرض القوائم الموصّلات المنفَّذة. يعرض زر **الكتالوج** بقية محركات المشروع كمرجع قابل للبحث.
+2. اضغط **جلب القواعد** في كل طرف. حدِّد أكثر من اسم، أو ابحث ثم اضغط **تحديد المعروض**، ثم **تطبيق الاختيار**. تحقق من الصفوف تحت **أزواج قواعد البيانات**. يفضّل الاختيار الأسماء المتطابقة متى أمكن، لكن الربط الفعلي يكون حسب الصف المعروض.
+3. يمكنك إضافة زوج يدوياً وتعديل الأسماء أو تبديل وجهة الصف بالوجهة السابقة. الأسماء في الصف الأول مرتبطة بحقول البطاقتين. اختر **كل الأزواج** أو زوجاً واحداً، ثم **فحص ومتابعة**. يحفظ **حفظ الإعدادات** المجموعة كلها حتى لو اخترت زوجاً محدداً للتشغيل.
+4. يدعم الإعداد حتى 32 زوجاً، تتشارك حساب المصدر وخادمه وحساب الوجهة وخادمها. لزوج بخادم أو حساب مختلف استخدم إعداداً آخر. استخدم رمز الضبط في صف الزوج لتحديد معرّف تدفق سابق. لا تكرّر المصدر أو الوجهة أو معرّف التدفق في المجموعة.
+5. يُفحص كل زوج قبل السماح بالتشغيل. إذا احتاجت بعض الوجهات نسخة أولية، هيّئ كل وجهة فارغة على حدة ثم افحص المجموعة. تُنفَّذ الأزواج بالتتابع ولها مؤشرات مستقلة. تتوقف المجموعة عند الخطأ وتبقى المعاملات السابقة المعتمدة محفوظة. تعيد المتابعة المستمرة المرور على المجموعة بعد فترة الانتظار.
+
+| المسار | الوظائف |
+|---|---|
+| SQL Server 2022 ← المصدر، MySQL 8.4 أو 8.0.43 ← الوجهة | اللقطة الأولية وCDC والمتابعة والمقارنة |
+| SQLite 3 إلى SQLite 3 | نقل تغييرات أزواج سجل المشروع المهيأة مسبقاً ومقارنتها |
+| أي توليفة أخرى من الموصلات المتاحة | اختبار الاتصال وعرض القواعد، من دون تشغيل نقل غير معرّف |
+
+ضع ملفات SQLite في [databases](../databases/README.md) داخل المشروع. لا تستخدم كتالوج التعريفات مصدراً أو وجهة. ملفات SQLite العامة متاحة للاختبار فقط. يعرض سجل العمليات نتيجة كل زوج على حدة.
+
+1. افتح [Start-HeteroSync.cmd](../Start-HeteroSync.cmd) من مجلد المشروع على Windows. تُفتح الواجهة في المتصفح على الجهاز نفسه. إذا لم تُفتح تلقائياً، استخدم رابط الجلسة الخاص الظاهر في نافذة التشغيل وأبقِها مفتوحة.
+2. يعرض الإعداد **HeteroSync · Local** اسمًا افتراضيًا للقاعدتين `db_heterosync`. يستخدم SQL Server مصادقة Windows المحلية افتراضياً. اضبط الحساب وشهادة الاتصال ثم أدخل كلمة مرور MySQL، ثم اختر **اختبار الاتصال** لكل طرف أو **فحص ومتابعة** لفحص الاتصالين والمخطط معاً. يمكن أيضاً اختيار مصادقة SQL Server بدلاً من Windows.
+3. لإضافة زوج آخر، اضغط **+** وسمِّ الإعداد. حدّد المضيف والمنفذ وطريقة المصادقة، ثم اضغط **جلب القواعد** لاختيار قاعدة متاحة للحساب أو أدخل الاسم مباشرة. اضغط **حفظ الإعدادات** للاحتفاظ بالملف دون كلمات المرور. يتيح رمز القلم تغيير الاسم أو حذف الإعداد المحلي، دون حذف قواعد البيانات.
+4. في **إدارة المزامنة** راجع الاسمين وعدد الصفوف وبصمة المخطط. **مزامنة الآن** تطبّق التغييرات الملتقطة، بما فيها الحذف. **مزامنة مستمرة** تكرّر الدورات حتى تختار **إيقاف العملية**. يتم الإيقاف بين الدفعات. تحقّق من حالة الإيقاف قبل إنهاء النافذة باستخدام Ctrl+C؛ إغلاق تبويب المتصفح وحده لا يوقف العامل.
+5. **مقارنة البيانات** تقرأ القيم الحالية فقط، دون نقل أو إضافة علامة CDC. يجب إيقاف الكتابة الخارجية حتى اكتمالها. المقارنة ليست إثباتاً بأن سجل CDC قد لحق بكل التغييرات. للوجهة الفارغة والمهيأة فقط، تتوفر **النسخة الأولية** بعد إيقاف الكتابة ومراجعة الخطة.
+6. افتح **سجل العمليات** لعرض آخر 100 مهمة والنتائج وتصديرها بصيغة JSON. اختر **English** من الشريط العلوي للتبديل مع حفظ اللغة في المتصفح.
+
+### حدود المحرّك والإعدادات
+
+- النقل أحادي الاتجاه ويشمل `hs_parent` و`hs_child` معاً. جداول التجميع والتقارير الأخرى خارج هذا النقل. تصفح قاعدة لا يعني أنها مهيأة للمزامنة. راجع [بروتوكول الخادمين](live.ar.md) و[مخطط المصدر](../heterosync/sql/replication/source.sql) و[مخطط الوجهة](../heterosync/sql/replication/target.sql) قبل تجهيز أي زوج فارغ. لا تعِد تطبيق ملفات الإنشاء على اسمًا افتراضيًا للقاعدتين.
+- معرّف التدفق في **إعدادات متقدمة** جزء من بصمة الاستئناف. اتركه كما هو للقاعدة الحالية، واستخدم معرّف التدفق الأصلي عند استئناف زوج آخر. حد الدفعة يقاس بصور CDC، وليس بعدد الصفوف النهائية.
+- الإعداد المحلي يستخدم المسح اليدوي لكل دورة عند توقف SQL Server Agent. إذا كانت مهمة الالتقاط نشطة، اختر SQL Server Agent بدلاً من المسح اليدوي. لا تغيّر الواجهة حالة خدمات النظام.
+- تُخزَّن الإعدادات والسجلات على الجهاز في `%LOCALAPPDATA%\HeteroSync\desk.sqlite`. كلمات المرور وشهادة CA الإضافية لا تُخزَّن في هذه القاعدة. يستخدم الاتصال المحلي شهادة MySQL التي يزوّدها المستخدم بعد ضبط البصمة HS_LOCAL_PIN في `runs/local/mysql-local.pem`. للاتصال عبر الشبكة اختر TCP وTLS بشهادات موثوقة مطابقة لأسماء المضيفين.
+
+## English
+
+### Multiple database pairs
+
+If the old console is open, stop active replication, wait until stopped, press Ctrl+C in its launcher and start it again. Refreshing the tab alone does not reload the Python server.
+
+- Choose the source and target engine and version **before** entering credentials. The **Catalog** button lists all directory entries; the connection forms expose only implemented connectors.
+- **Browse** on each side, tick several database names, and **Apply selection**. Check the mapping in every row. Same-name matches are preferred where possible; the displayed rows are authoritative. You can type names, swap neighboring targets, or add/remove rows. Select **All pairs** or one pair before **Inspect & continue**.
+- A profile can hold up to 32 one-to-one mappings sharing a source connection and a destination connection. Save a separate profile for other servers or accounts. Saving always retains the entire set. Use the row settings icon to enter the original stream ID when resuming.
+- A group is checked before it runs. Initialize any remaining empty targets individually if initialization states differ. Each pair commits independently. A failure stops the group without undoing earlier commits. Continuous mode polls all pairs in turn. History and exports include per-pair progress and results.
+- SQLite 3 supports prepared HeteroSync journal pairs in [databases](../databases/README.md). Other SQLite files are test-only. Unsupported routes allow browsing and connection tests, but replication is disabled.
+
+1. Double-click [Start-HeteroSync.cmd](../Start-HeteroSync.cmd) on Windows and keep the launcher open. If the browser does not start, use the private session link printed in that window. Select **English** in the header. The browser remembers the language.
+2. The **HeteroSync · Local** profile points to a template for two `db_heterosync` databases. Windows authentication is selected for SQL Server. Set the account and certificate options before entering a password. Use **Test connection** for each side or **Inspect & continue** to test both and check the schema.
+3. Select **+** to create a named pair. Choose authentication, enter the host and port, then **Browse** or type a database name. **Save profile** excludes passwords. The pencil button edits or removes the connection profile, not the databases.
+4. In **Sync management**, review the pair, row counts and fingerprint. **Sync now** applies captured changes, including deletes. **Continuous sync** repeats until **Stop job** is requested. The worker stops between batches. Closing the browser tab does not stop it. Wait for the stopped status, then use Ctrl+C in the launcher.
+5. **Compare data** is a read-only content check, not a CDC fence. Pause external writers until it finishes. **Initial snapshot** is available for a prepared empty target only; it requires quiescent writers. Review the latest 100 console jobs under **Activity log**, or export them as JSON.
+
+The live CDC contract is one-way SQL Server 2022 to MySQL 8.4 or 8.0.43, for `hs_parent` and `hs_child` together. This does not replicate aggregate or reporting tables. The database picker does not create schemas. See [source](../heterosync/sql/replication/source.sql) and [target](../heterosync/sql/replication/target.sql) for new, empty pairs only. Retain the existing stream epoch when resuming. The batch cap counts CDC images. Use manual scanning only with permission and an inactive capture job; switch to SQL Server Agent when the capture job is active.
+
+Profile metadata and job summaries are in `%LOCALAPPDATA%\HeteroSync\desk.sqlite`. Passwords and the optional CA input are session-only. With HS_LOCAL_PIN set, local MySQL pin mode uses the user-provided certificate in `runs/local/mysql-local.pem`. Network connections require verified TLS.
+
+## التشغيل من الطرفية · Terminal
+
+The console requires Python 3.12. For live SQL Server and MySQL access, install ODBC Driver 18 and the packages in [requirements.txt](../requirements.txt). From the project root:
+
+```powershell
+py -3.12 -m heterosync.desk
+```
+
+
+## الكتالوج · Catalog
+
+The runtime reads [catalog.sqlite](../heterosync/reference/catalog.sqlite). It contains directory metadata, connector templates, version IDs, authentication modes and permitted routes. MySQL 8.0.43 has a separate version ID from 8.4. Neither a directory entry nor a template proves that a server is installed.
+
+The template account and database names are examples. For local pin mode, set `HS_LOCAL_PIN` to the independently verified SHA-256 of the DER leaf certificate and supply its PEM file at `runs/local/mysql-local.pem`. Otherwise select verified TLS. Use the original stream epoch for an existing checkpoint. A new profile is not a substitute for the original epoch.
+
+إعدادات الاتصال الافتراضية أمثلة وليست خوادم مكتشفة. عند استئناف المزامنة احتفظ بمعرّف التدفق الأصلي. استخدم TLS بشهادة موثوقة أو اضبط بصمة الشهادة المحلية التي تحققت منها بصورة مستقلة. لا ترفع الشهادات أو تقارير التشغيل إلى GitHub.
+
+[العربية](assets/console-ar.png) · [English](assets/console-en.png) · [Workspace layout](DEVELOPMENT.md)
