@@ -14,6 +14,7 @@ import uuid
 from .. import live_desk as backend
 from . import catalog
 from ..engine import Stop, require
+from ..adaptive import PhaseRate
 from ..knowledge import provider, store
 
 
@@ -48,6 +49,8 @@ class Controller:
         self.path = path
         self.lock = threading.RLock()
         self.active = None
+        self.rate = None
+        self.rate_total = 0
         self.cancel = threading.Event()
         self.thread = None
         self.ticket = None
@@ -96,7 +99,10 @@ class Controller:
         with self.lock, closing(self.db()) as db:
             rows = db.execute('SELECT record FROM runs ORDER BY rowid DESC LIMIT 100')
             history = [x for (v,) in rows if (x:=json.loads(v))['status']!='running']
-            return {'active':copy.deepcopy(self.active), 'history':history}
+            active = copy.deepcopy(self.active)
+            if active and self.rate:
+                active.update(self.rate.metrics(time.monotonic(),self.rate_total))
+            return {'active':active, 'history':history}
 
     def store(self, job):
         with closing(self.db()) as db, db:
@@ -175,7 +181,11 @@ class Controller:
                 job.update(total=len(selection),completed=0,cap=min(cfg['cap'],1000),
                            computedMode='fresh' if action=='compare' else cfg.get('computedMode','fresh'),
                            workers=cfg.get('workers',1) if action!='once' else 1,
-                           estimatedRows=estimate,activeWorkers=0,verified=0)
+                           projectionMode=cfg.get('projectionMode','adaptive') if action!='compare' else 'native',
+                           estimatedRows=estimate,activeWorkers=0,verified=0,scanned=0)
+                if action=='once':
+                    job['keyedEstimate']=sum(t['rows'] for t in plans[0]['tables']
+                                             if t['id'] in selected and t['pk'])
                 if action in ('bootstrap','resume'):
                     job.update(approvedIds=sorted(selected),originalPlan=plans[0].get('emptyPlan',job['plan']))
                 if action=='resume':
@@ -190,25 +200,33 @@ class Controller:
 
     def work(self,job,cfg,secrets,selection=None):
         start = time.monotonic()
-        phase_start = start
         index=None
         def update(**changes):
-            nonlocal phase_start
             with self.lock:
                 item=job['items'][index] if index is not None else job
                 if selection and 'phase' in changes:
                     phase_start = time.monotonic()
                     job['rowRate'] = 0
+                    phase = changes['phase']
+                    self.rate = PhaseRate(phase_start) if phase in ('copy','compare','repair') else None
+                    self.rate_total = job.get('estimatedRows',0)
+                    if phase=='copy':
+                        self.rate_total = (job.get('keyedEstimate',self.rate_total)
+                                           -job.get('snapshot',0)-job.get('reusedRows',0))
+                    if phase=='repair':
+                        self.rate_total = changes.get('repairTotal',0)
                     if changes['phase']!='recover':
                         clear_check()
                 if 'checkTable' in changes:
                     job['checkStarted']=now()
+                    self.rate = PhaseRate(time.monotonic())
+                    self.rate_total = changes.get('checkEstimate',0)
                 if 'workingTables' in changes and changes['workingTables']!=job.get('workingTables'):
                     job['workStarted']=now()
                 for k,v in changes.items():
                     if k=='peakWorkers':
                         item[k]=max(item.get(k,0),v)
-                    elif k in ('events','commits','batches','cycles','snapshot','verified'):
+                    elif k in ('events','commits','batches','cycles','snapshot','verified','scanned'):
                         item[k]=item.get(k,0)+v
                         if item is not job and k!='cycles':
                             job[k]=job.get(k,0)+v
@@ -216,10 +234,14 @@ class Controller:
                         item[k]=v
                         if k=='phase':
                             job[k]=v
-                if selection and ('snapshot' in changes or 'verified' in changes):
-                    count = job['snapshot'] if 'snapshot' in changes else job['verified']
-                    elapsed = time.monotonic()-phase_start
-                    job['rowRate'] = round(count/elapsed) if elapsed>=0.1 else 0
+                if selection and self.rate:
+                    at = time.monotonic()
+                    delta = changes.get('snapshot',0)+changes.get('scanned',0)
+                    if 'checkRows' in changes:
+                        delta = changes['checkRows']-self.rate.count
+                    self.rate.add(at,delta)
+                    elapsed = at-self.rate.start
+                    job['rowRate'] = round(self.rate.count/elapsed) if elapsed>=0.1 else 0
                 job['updated'] = now()
                 if 'stagePrefix' in changes:
                     self.store(job)
@@ -272,7 +294,9 @@ class Controller:
             with self.lock:
                 job.pop('stopping',None)
                 clear_check()
-                job.pop('workingTables',None)
+                self.rate = None
+                for field in ('candidateFunctions','observedFunctions','windowColumns','workingTables'):
+                    job.pop(field,None)
                 job.pop('workStarted',None)
                 job.update(status=status,ended=now(),phase='ended',ms=round((time.monotonic()-start)*1000))
                 if job['action']=='bootstrap' or status=='failed':

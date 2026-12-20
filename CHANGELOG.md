@@ -1,5 +1,11 @@
 # Change history
 
+## Unreleased — adaptive computed-column transfers
+
+- Detect compatible running balances, compare sampled keys, and share SQL Server window sums. Keep native-only execution and independent fresh verification available.
+- Use catalog cost, optional cached SQL function counters and observed range times for scheduling. Show rolling throughput, phase estimates, functions and advisory indexes in English and Arabic.
+- Preserve target contracts, inspection approval, staged recovery and source read-only behavior.
+
 ## 0.8.0 — computed-column-aware transfers, local preview
 
 - Identify runtime projections and their visible SQL function, view and table dependencies. Do not evaluate functions during catalog review.

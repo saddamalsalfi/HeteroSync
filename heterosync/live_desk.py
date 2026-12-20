@@ -34,7 +34,7 @@ def defaults(meta=None):
         return dict(host=host,port=spec['port'],db=observed['db_name'],user=user,
                     mode=spec['modes'][0],versionId=spec['id'])
     return dict(name='HeteroSync · Local', epoch=DEFAULT_EPOCH, scan='manual', cap=512, poll=5,
-                workers=min(4,max(2,(os.cpu_count() or 4)//2)),computedMode='snapshot',links=[],
+                workers=min(4,max(2,(os.cpu_count() or 4)//2)),computedMode='snapshot',projectionMode='adaptive',links=[],
                 src=local_default('sqlserver',MACHINE,''),dst=local_default('mysql','localhost','hs_replica'))
 
 
@@ -44,6 +44,7 @@ def upgrade_config(data,meta):
     result=dict(data,links=data.get('links',[]))
     result.setdefault('workers',initial['workers'])
     result.setdefault('computedMode',initial['computedMode'])
+    result.setdefault('projectionMode',initial['projectionMode'])
     for side in ('src','dst'):
         opts=data.get(side)
         require(isinstance(opts,dict),'INPUT')
@@ -101,6 +102,8 @@ def profile(data):
              src=endpoint('src',data.get('src'),meta=meta),dst=endpoint('dst',data.get('dst'),meta=meta))
     cfg['computedMode']=data.get('computedMode','fresh')
     require(cfg['computedMode'] in ('fresh','snapshot'),'INPUT')
+    cfg['projectionMode']=data.get('projectionMode','adaptive')
+    require(cfg['projectionMode'] in ('adaptive','native'),'INPUT')
     extra=data.get('links',[])
     require(isinstance(extra,list) and len(extra)<32,'PAIR_LIMIT')
     drivers={s:catalog.connector(meta,cfg[s]['versionId'])['driver'] for s in ('src','dst')}

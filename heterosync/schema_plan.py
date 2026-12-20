@@ -128,8 +128,8 @@ def mapping(c):
             'ntext':'LONGTEXT', 'image':'LONGBLOB'}.get(typ)
 
 
-def projection(c):
-    col = ms(c['name'])
+def projection(c, prefix=''):
+    col = prefix+ms(c['name'])
     typ = c['type']
     if typ in ('datetime2','datetimeoffset','time','date'):
         return 'CONVERT(varchar(40),'+col+',126)'

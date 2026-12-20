@@ -7,9 +7,9 @@ import sqlite3
 import uuid
 
 from .engine import Stop, require
-from . import computed, stage_review
+from . import adaptive, computed, stage_review, window_projection
 from .knowledge import provider
-from .schema_parallel import (Cancelled, Part, check, dispatch, integer_key, schedule)
+from .schema_parallel import (Cancelled, Part, check, dispatch, divide, integer_key, schedule)
 from .schema_plan import (MARKER, PREFIX, compile_plan, constraints, create_sql, digest,
                           discover, ms, my, names_sql, order, projection)
 
@@ -126,6 +126,14 @@ def batches(cur, cap, stop):
 
 
 def source_rows(src, t, cap, stop, part=None, key=None):
+    if t.get('useWindow'):
+        # A partition boundary must never reset the running total.
+        require(not part or (part.low is None and part.high is None),'SCHEMA_PARITY')
+        check(stop)
+        with closing(src.cursor()) as c:
+            c.execute(window_projection.statement(t,ordered=bool(key)))
+            yield from batches(c,cap,stop)
+        return
     fields = ','.join(projection(c) for c in t['columns'])
     suffix = part.predicate(ms) if part else ''
     if key:
@@ -245,6 +253,8 @@ def verify(src,dst,t,name,cap,stop,part=None,on_read=None,capture=None):
             stream.execute('SELECT '+fields+' FROM '+my(name)+suffix)
             for block in batches(stream,cap,stop):
                 proof.add(block)
+                if on_read is not None:
+                    on_read(proof.count)
             require(proof.finish()==part.expected,'SCHEMA_PARITY')
             return dict(matched=proof.count,missing=0,extra=0,different=0)
     if capture is not None and t.get('snapshotCheck'):
@@ -288,16 +298,31 @@ def compare_rows(src,dst,t,name,cap,stop,part,on_read,proof):
 
 
 def parity(src,dst,tables,names,cap,stop,progress,strict,pool=None,evidence=None):
-    progress(phase='compare',completed=0)
+    progress(phase='compare',completed=0,scanned=0)
     result = {}
     tasks,workers,session = pool or ([Part(t) for t in tables],1,None)
     if evidence:
         require(strict,'SCHEMA_PARITY')
         tasks = computed.attach(tasks,evidence)
         progress(snapshotChecks=len({k[0] for k in evidence}))
+    # Fresh verification must remain an independent read of the original UDFs.
+    reads = []
+    for part in tasks:
+        if part.expected is None and part.table.get('useWindow'):
+            check(stop)
+            require(part.low is None and part.high is None,'SCHEMA_PARITY')
+            reads.extend(divide(src,dict(part.table,useWindow=False),workers))
+        else:
+            reads.append(part)
+    tasks = reads
     def local(part):
         t = part.table
-        return verify(src,dst,t,names[t['id']],cap,stop,part)
+        scanned = 0
+        def on_read(n):
+            nonlocal scanned
+            progress(scanned=n-scanned)
+            scanned = n
+        return verify(src,dst,t,names[t['id']],cap,stop,part,on_read=on_read)
     def receive(part,row):
         t = part.table
         totals = result.setdefault(t['target'],dict.fromkeys(row,0))
@@ -306,7 +331,8 @@ def parity(src,dst,tables,names,cap,stop,progress,strict,pool=None,evidence=None
         progress(verified=row['matched']+row['missing']+row['different'])
         if strict and (row['extra'] or row['missing'] or row['different']):
             raise Stop('SCHEMA_PARITY' if t['pk'] else 'SCHEMA_SNAPSHOT')
-    dispatch(tasks,workers,session,stop,progress,names,cap,local,receive)
+    dispatch(tasks,workers,session,stop,progress,names,cap,local,receive,
+             observe=adaptive.WorkerObserver(src))
     return result
 
 
@@ -381,7 +407,8 @@ def bootstrap(src,dst,c,plan,tables,cap,stop,progress,pool=None):
                 values['completed'] += len(finished)
             progress(**values)
         if tasks:
-            dispatch(tasks,workers,session,stop,copy_progress,names,cap,local,remember,prepare)
+            dispatch(tasks,workers,session,stop,copy_progress,names,cap,local,remember,prepare,
+                     observe=adaptive.WorkerObserver(src))
         progress(phase='constraints',completed=0,partsDone=0,partsTotal=0)
         for i,t in enumerate(tables,1):
             check(stop)
@@ -442,7 +469,7 @@ def managed(src,dst,c,tables,action,cap,stop,progress):
         progress(phase='copy',completed=0)
         for i,t in enumerate(tables,1):
             check(stop)
-            progress(workingTables=[t['schema']+'.'+t['name']])
+            progress(workingTables=[t['schema']+'.'+t['name']],**adaptive.labels([t]))
             if t['pk']:
                 name = PREFIX+uuid.uuid4().hex
                 c.execute(create_sql(t,name,temporary=True))
@@ -459,7 +486,7 @@ def managed(src,dst,c,tables,action,cap,stop,progress):
     try:
         events = 0
         if refresh:
-            progress(phase='applying',workingTables=[])
+            progress(phase='applying',workingTables=[],candidateFunctions=[],windowColumns=[])
             for remove in (True,False):
                 for t in reversed(keyed) if remove else keyed:
                     check(stop)
@@ -490,6 +517,8 @@ def run(src,dst,cfg,expected,ids,action,stop,progress,sessions=None):
         cap = min(cfg['cap'],1000)
         workers = cfg.get('workers',1) if action!='once' else 1
         try:
+            if action!='compare' and cfg.get('projectionMode','adaptive')=='adaptive':
+                computed.activate(src,tables,stop,progress)
             pool = None
             if workers!=1:
                 tasks = schedule(src,tables,workers,stop)

@@ -6,6 +6,7 @@ import hashlib
 import sqlite3
 
 from .engine import require
+from . import window_projection
 from .schema_parallel import check, integer_key, Part
 
 
@@ -15,7 +16,7 @@ def annotate(src,tables,mode):
         return
     with closing(src.cursor()) as c:
         computed = list(c.execute("""
-            SELECT cc.object_id,cc.column_id,cc.name,cc.is_persisted
+            SELECT cc.object_id,cc.column_id,cc.name,cc.is_persisted,cc.definition
             FROM sys.computed_columns cc JOIN sys.tables t ON t.object_id=cc.object_id
             WHERE t.is_ms_shipped=0"""))
         # Follow only table-column → function/view and module → object edges.
@@ -30,7 +31,9 @@ def annotate(src,tables,mode):
               AND (s.type IN ('FN','FS','IF','TF','FT','V')
                 OR (s.type='U' AND d.referencing_minor_id>0))
               AND (d.referenced_id IS NULL OR d.referenced_id<>d.referencing_id)"""))
-    analyze(tables,computed,edges,mode)
+    analyze(tables,[tuple(r[:4]) for r in computed],edges,mode)
+    window_projection.inspect(src,tables,computed,edges)
+    cost_hints(src,tables)
 
 
 def analyze(tables,computed,edges,mode):
@@ -49,6 +52,10 @@ def analyze(tables,computed,edges,mode):
         info = t.setdefault('evaluation',dict(runtime=[],persisted=[],modules=[],references=[],unknown=False))
         info['persisted' if persisted else 'runtime'].append(column)
         stack = list(roots[oid,cid])
+        if not persisted:
+            info.setdefault('functions',{})[column] = sorted({
+                name for _,kind,name in stack if kind in ('FN','FS','IF','TF','FT')
+            })
         seen = set()
         while stack:
             node,kind,name = stack.pop()
@@ -71,7 +78,75 @@ def analyze(tables,computed,edges,mode):
             continue
         for k in ('runtime','persisted','modules','references'):
             info[k] = sorted(set(info[k]))
+        # Relative scheduling hints, not measured CPU or elapsed time.
+        calls = sum(len(v) for v in info.get('functions',{}).values())
+        recursive_read = t['schema']+'.'+t['name'] in info['references']
+        info['weight'] = min(64,1+len(info['runtime'])+calls*(8 if recursive_read else 3))
         t['snapshotCheck'] = bool(info['runtime']) and mode=='snapshot'
+
+
+def cost_hints(src,tables):
+    """Optional averages from this database's plan cache, never a job attribution."""
+    eligible = [t for t in tables.values() if functions(t)]
+    if not eligible:
+        return
+    try:
+        with closing(src.cursor()) as c:
+            stats = {s+'.'+f:(int(cpu)//n,int(reads)//n) for s,f,n,cpu,reads in c.execute("""
+                SELECT OBJECT_SCHEMA_NAME(object_id),OBJECT_NAME(object_id),
+                       SUM(execution_count),SUM(total_worker_time),SUM(total_logical_reads)
+                FROM sys.dm_exec_function_stats
+                WHERE database_id=DB_ID() AND execution_count>0 GROUP BY object_id""")
+                     if s and f and n}
+    except Exception:
+        # VIEW SERVER PERFORMANCE STATE is optional; preserve catalog-only weights.
+        return
+    for t in eligible:
+        e = t['evaluation']
+        costs = [dict(name=name,cpuUs=stats[name][0],reads=stats[name][1])
+                 for name in functions(t) if name in stats]
+        if costs:
+            e['costs'] = sorted(costs,key=lambda r:-r['cpuUs'])
+            e['weight'] = min(64,e['weight']+sum(r['cpuUs'] for r in costs)//1000)
+
+
+def activate(src,tables,stop,progress):
+    """Only after authorization and plan revalidation. Never write during this check."""
+    accepted = rejected = samples = 0
+    for t in tables:
+        e = t.get('evaluation',{})
+        if not e.get('balances'):
+            continue
+        check(stop)
+        t.pop('useWindow',None)
+        progress(phase='probe',workingTables=[t['schema']+'.'+t['name']],
+                 candidateFunctions=functions(t),windowColumns=[])
+        try:
+            n = window_projection.probe(src,t,stop)
+        except Exception as exc:
+            # Driver errors in this optional SELECT may indicate missing SELECT
+            # permissions on a dependency. Do not suppress cancellation or bugs.
+            import pyodbc
+            if not isinstance(exc,pyodbc.Error):
+                raise
+            n = 0
+        check(stop)
+        if n:
+            t['useWindow'] = True
+            accepted += 1
+            samples += n
+        else:
+            rejected += 1
+        progress(windowTables=accepted,nativeFallbacks=rejected,probeRows=samples)
+    if accepted or rejected:
+        progress(workingTables=[],candidateFunctions=[],windowColumns=[])
+
+
+def functions(t):
+    e = t.get('evaluation',{})
+    projected = e.get('balances',{}) if t.get('useWindow') else {}
+    return sorted({f for col,items in e.get('functions',{}).items()
+                   if col not in projected for f in items})
 
 
 class Evidence:

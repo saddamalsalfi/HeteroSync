@@ -5,6 +5,7 @@ import sqlite3
 import uuid
 
 from .engine import require
+from .adaptive import labels
 from .schema_parallel import check, Part
 from .schema_plan import PREFIX, create_sql, digest, my, names_sql
 
@@ -121,7 +122,7 @@ def recover(src,dst,c,tables,names,objects,cap,stop,progress,evidence=None):
         check(stop)
         name = names[t['id']]
         progress(checkTable=t['schema']+'.'+t['name'],checkRows=0,checkEstimate=t['rows'],
-                 checkComputed=t.get('evaluation',{}).get('runtime',[]))
+                 checkComputed=t.get('evaluation',{}).get('runtime',[]),**labels([t]))
         verify_definition(c,t,name)
         check(stop)
         # No retained values to validate in an empty stage. Do not evaluate
@@ -142,7 +143,7 @@ def recover(src,dst,c,tables,names,objects,cap,stop,progress,evidence=None):
     for t,missing in incomplete:
         check(stop)
         name = names[t['id']]
-        progress(phase='repair')
+        progress(phase='repair',repairTotal=missing,workingTables=[t['schema']+'.'+t['name']],**labels([t]))
         dst.begin()
         try:
             rows = absent_batches(src,dst,t,name,cap,stop)
@@ -157,4 +158,5 @@ def recover(src,dst,c,tables,names,objects,cap,stop,progress,evidence=None):
         except BaseException:
             dst.rollback()
             raise
+    progress(workingTables=[],candidateFunctions=[],windowColumns=[])
     return empty,sum(n for _,n in incomplete)

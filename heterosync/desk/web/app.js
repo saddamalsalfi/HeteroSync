@@ -157,6 +157,7 @@ function actionText(a){
   return ({once:t('مزامنة الآن','Sync now'),follow:t('مزامنة مستمرة','Continuous sync'),compare:t('مقارنة البيانات','Compare data'),bootstrap:t('النسخة الأولية','Initial snapshot')})[a];
 }
 function phaseText(job){
+  if(job.phase==='probe')return t('مطابقة عيّنة الحساب الجماعي مع الدوال الأصلية','Checking window results against native functions');
   if(job.phase==='recover')return t('فحص بنية الجداول المرحلية وصفوفها','Checking staged definitions and rows');
   if(job.phase==='repair')return t('إضافة الصفوف الناقصة فقط','Inserting missing rows only');
   if(job.phase==='publish')return t('نشر الجداول بعد التحقق','Publishing verified tables');
@@ -180,7 +181,7 @@ function endpoint(side){
   return {versionId:Number(val(side+'Version')),host:val(side+'Host').trim(),port:Number(val(side+'Port')),user:val(side+'User').trim(),db:val(side+'Db').trim(),mode:val(side+'Mode')};
 }
 function config(){
-  return {name:settings.name,src:endpoint('src'),dst:endpoint('dst'),epoch:val('epoch').trim(),scan:val('scan'),cap:Number(val('cap')),workers:Number(val('workers')),computedMode:val('computedMode'),poll:Number(val('poll')),links:structuredClone(links)};
+  return {name:settings.name,src:endpoint('src'),dst:endpoint('dst'),epoch:val('epoch').trim(),scan:val('scan'),cap:Number(val('cap')),workers:Number(val('workers')),computedMode:val('computedMode'),projectionMode:val('projectionMode'),poll:Number(val('poll')),links:structuredClone(links)};
 }
 function spec(id){return catalog.connectors.find(c=>c.id===Number(id));}
 function engine(side){return spec(val(side+'Version'));}
@@ -442,7 +443,11 @@ function renderSettings(cfg,secret={}){
     '<div id="workerOptions" class="wide">'+label(t('عمّال النسخ والمقارنة','Copy & comparison workers'),
       combo('workers',Object.fromEntries(Array.from({length:8},(_,i)=>[i+1,i?String(i+1):t('1 · تسلسلي','1 · Sequential')]))))+
     '<small>'+t('لكل عامل اتصال مستقل بكل طرف. تُقسّم الجداول الكبيرة ذات المفتاح الصحيح المفرد تلقائيًا. حد الدفعة الفعلي 1,000 صف كحد أقصى.','Each worker has its own connection to each server. Large single-integer-key tables split automatically. Maximum 1,000 rows per batch.')+'</small></div>'+
-    '<div id="computedOptions" class="wide">'+label(t('التحقق من القيم المحسوبة','Computed value verification'),
+    '<div id="computedOptions" class="wide">'+
+    label(t('حساب الأعمدة أثناء النقل','Computed columns during transfer'),
+      combo('projectionMode',{adaptive:t('تلقائي · حساب جماعي بعد مطابقة عيّنة','Adaptive · window after sample match'),native:t('الدوال الأصلية فقط','Native functions only')}))+
+    '<small>'+t('نستخدم الحساب الجماعي فقط للأرصدة التراكمية المتوافقة. فحص العيّنة لا يغني عن إعادة قراءة المصدر للتحقق الكامل.','Only compatible running balances qualify. Sampling is not a full native comparison.')+'</small>'+
+    label(t('التحقق من القيم المحسوبة','Computed value verification'),
       combo('computedMode',{snapshot:t('بصمة القيم المقروءة','Captured values'),fresh:t('إعادة قراءة المصدر','Fresh source read')}))+
     '<small>'+t('بصمة القيم تقارن الوجهة بما قرأناه من المصدر أثناء النقل دون إعادة الحساب. اختر إعادة القراءة للتحقق من المصدر مرة أخرى. المقارنة المستقلة تقرأ الطرفين دائمًا.','Captured values check the destination against the source read during transfer. Fresh read evaluates the source again. Standalone comparison always rereads both sides.')+'</small></div>'+
     label(t('معرّف تدفق المزامنة','Stream epoch'),input('epoch'),'wide')+
@@ -451,6 +456,7 @@ function renderSettings(cfg,secret={}){
   for(const id of ['epoch','scan','cap','poll'])$(id).value=cfg[id];
   $('workers').value=cfg.workers??defaults.workers??1;
   $('computedMode').value=cfg.computedMode??defaults.computedMode??'fresh';
+  $('projectionMode').value=cfg.projectionMode??defaults.projectionMode??'native';
   $('caHint').textContent=ca?t('شهادة محمّلة في الذاكرة','Certificate loaded in memory'):'';
   $('caFile').onchange=async()=>{
     invalidate('dst');ca='';$('caHint').textContent='';
@@ -686,6 +692,9 @@ function jobInfo(job){
   if(job.ms!=null)info.push([t('المدة','Duration'),num(job.ms)+' ms']);
   if(job.snapshot!=null)info.push([t('صفوف اللقطة','Snapshot rows'),num(job.snapshot)]);
   if(job.deferredEmpty!=null)info.push([t('جداول مرحلية فارغة أُحيلت للنقل','Empty stages sent to copy'),num(job.deferredEmpty)]);
+  if(job.windowTables!=null)info.push([t('جداول الحساب الجماعي','Window tables'),num(job.windowTables)],
+    [t('صفوف العيّنة المطابقة','Matched sample rows'),num(job.probeRows)],
+    [t('جداول عادت للحساب الأصلي','Native fallbacks'),num(job.nativeFallbacks)]);
   if(job.snapshotChecks)info.push([t('جداول تحقّقنا منها ببصمة المصدر','Tables verified against captured values'),num(job.snapshotChecks)]);
   if(job.action==='resume')info.push([t('صفوف موجودة مطابقة','Matching rows retained'),num(job.reusedRows)],
     [t('جداول مكتملة مسبقًا','Already complete tables'),num(job.reusedTables)],
@@ -730,6 +739,13 @@ function schemaDetails(x,info){
        [t('محسوبة مخزنة','Persisted'),e.persisted],[t('الدوال والعروض','Functions and views'),e.modules],
        [t('جداول يعتمد عليها الحساب','Referenced tables'),e.references]].filter(([,list])=>list.length)
        .map(([label,list])=>'<p>'+label+': '+bid(list.join(', '))+'</p>').join('')+
+       (e.weight?'<p>'+t('وزن الجدولة التقديري: ','Estimated scheduling weight: ')+num(e.weight)+'</p>':'')+
+       Object.entries(e.functions||{}).filter(([,fs])=>fs.length).map(([col,fs])=>'<p>'+bid(col+' → '+fs.join(', '))+'</p>').join('')+
+       (e.costs?.length?'<p>'+t('متوسط الاستدعاء في ذاكرة SQL Server، وليس لهذه العملية وحدها:','SQL Server cache averages per call, not specific to this job:')+'</p>'+
+          e.costs.map(c=>'<p>'+bid(c.name)+' · '+num(c.cpuUs)+t(' ميكروثانية CPU · ',' µs CPU · ')+num(c.reads)+t(' قراءة منطقية',' logical reads')+'</p>').join(''):'')+
+       (e.balances?'<p>'+t('أرصدة مؤهلة لفحص العيّنة: ','Window candidates: ')+bid(Object.keys(e.balances).join(', '))+'</p>':'')+
+       (e.suggestIndex?'<p>'+t('فهرس مقترح للمراجعة فقط في المصدر: ','Suggested source index for review only: ')+
+          bid(x.schema+'.'+x.name+' ('+e.suggestIndex.join(', ')+')')+' · '+t('لا يتم إنشاؤه تلقائيًا.','Never applied automatically.')+'</p>':'')+
        (e.unknown?t('قد توجد تبعيات إضافية غير ظاهرة.','Some dependencies could not be resolved.'):'')+'</section>':'')+
     '<p>'+t('المفتاح الأساسي: ','Primary key: ')+bid(x.pk.join(', ')||'—')+' · '+num(x.fks.length)+' FK · '+num(x.checks)+' CHECK</p>'+
     '<div class="tablebox"><table><thead><tr><th>'+t('العمود','Column')+'</th><th>SQL Server</th><th>MySQL</th><th>UDMSR</th></tr></thead><tbody>'+
@@ -751,6 +767,8 @@ function schemaStart(action,rows){
   confirmDialog(actionText(action),
     '<p>'+bid(runConfig.src.host+' / '+info.source+' → '+runConfig.dst.host+' / '+target)+'</p><p>'+explanation+'</p>'+
     (defaults.workers!=null?'<p>'+t('حد العمّال: ','Worker limit: ')+num(action==='once'?1:runConfig.workers)+' · '+t('حد الدفعة: ','Batch limit: ')+num(Math.min(runConfig.cap,1000))+'</p>':'')+
+    (writing&&runConfig.projectionMode==='adaptive'&&rows.some(x=>x.evaluation?.balances)?
+      '<p class="calcInfo">'+t('سنقارن عيّنة من الأرصدة بالدوال الأصلية قبل النسخ. عند اختلاف النتائج نستخدم الحساب الأصلي للجدول كله.','Before copying, we compare sampled balances against native functions. A mismatch keeps the entire table on native evaluation.')+'</p>':'')+
     (writing&&rows.some(x=>x.evaluation?.runtime.length)?'<p class="calcInfo">'+(runConfig.computedMode==='snapshot'?
       t('تُفحص قيم الوجهة مقابل بصمة القيم وقت القراءة، لا مقابل تغييرات لاحقة.','Destination values are checked against source values at read time, not later changes.'):
       t('سيُعاد حساب القيم عند التحقق النهائي.','Computed values will be read again at final verification.'))+'</p>':'')+
@@ -837,6 +855,8 @@ function renderSchema(el,info){
       '<td>'+bid(x.schema+'.'+x.name)+(x.issues.length?'<br><small>'+esc(x.issues.join(', '))+'</small>':'')+
       (stagedIds.has(x.id)?'<br><small>'+t('مرحلي · لم يُفحص','Staged · Not verified')+'</small>':'')+
       (x.evaluation?.runtime.length?'<br><small class="calcTag">'+t('محسوب عند القراءة','Computed on read')+' · '+num(x.evaluation.runtime.length)+'</small>':'')+
+      (x.evaluation?.costs?.[0]?.cpuUs>=1000?'<br><small>'+t('أعلى كلفة مسجّلة: ','Highest cached cost: ')+bid(x.evaluation.costs[0].name)+'</small>':'')+
+      (x.evaluation?.balances?'<br><small class="calcTag">'+t('مرشح للحساب الجماعي','Window candidate')+'</small>':'')+
       (info.diff.changed?.includes(x.id)?'<br><small>'+t('اختلاف في المخطط','Schema drift')+'</small>':'')+'</td><td>'+bid(x.target)+'</td>'+
       '<td>'+num(x.rows)+'</td><td>'+(x.pk.length?bid(x.pk.join(', ')):t('لقطة','Snapshot'))+'</td><td>'+num(x.fks.length)+'</td>'+
       '<td><button class="bare" data-detail="'+x.id+'">DDL</button></td></tr>').join('');
@@ -859,6 +879,23 @@ function renderSchema(el,info){
 function elapsed(start){
   return start?num(Math.max(0,Math.floor((Date.now()-Date.parse(start))/1000)))+t(' ث',' s'):'—';
 }
+function timing(j){
+  if(j?.status!=='running'||j.sampleSeconds==null)return '';
+  const seconds=j.etaSeconds;
+  const eta=seconds==null?'—':seconds<60?num(seconds)+t(' ث',' s'):
+    seconds<3600?num(Math.ceil(seconds/60))+t(' د',' min'):num(Math.floor(seconds/3600))+t(' س ',' h ')+num(Math.floor(seconds/60)%60)+t(' د',' min');
+  const estimate=['recover','repair'].includes(j.phase)?t('المتبقي لهذا الجدول تقريبًا','Est. time for this table'):t('المتبقي لهذه المرحلة تقريبًا','Est. time for this phase');
+  return '<div class="speedLine"><span>'+t('السرعة خلال آخر ','Rate over last ')+num(j.sampleSeconds)+t(' ث',' s')+
+    ' <strong>'+num(j.recentRate)+t(' صف/ث',' rows/s')+'</strong></span><span>'+estimate+' <strong>'+eta+'</strong></span></div>';
+}
+function projectionInfo(j){
+  const observed=j.observedFunctions?.length;
+  const list=observed?j.observedFunctions:j.candidateFunctions;
+  return (j.windowColumns?.length?'<p>'+t('حساب جماعي بعد مطابقة العيّنة: ','Window after sample match: ')+bid(j.windowColumns.join(', '))+'</p>':'')+
+    (list?.length?'<p>'+(observed?t('دوال رُصدت في جلسات العمل: ','Observed in worker sessions: '):
+      t('دوال محتملة حسب التعريف: ','Possible functions from metadata: '))+bid(list.join(', '))+'</p>':'')+
+    (j.nativeFallbacks?'<p>'+t('جداول استمرت بالحساب الأصلي بعد فحص العيّنة: ','Tables kept on native evaluation after probing: ')+num(j.nativeFallbacks)+'</p>':'');
+}
 function activeRead(j){
   if(j?.status!=='running')return '';
   if(j.phase==='recover'&&j.checkTable){
@@ -866,29 +903,30 @@ function activeRead(j){
       '<p>'+t('الصفوف المقروءة من هذا الجدول: ','Source rows read for this table: ')+num(j.checkRows)+' / ≈ '+num(j.checkEstimate)+
       ' · '+t('الوقت على الجدول: ','Time on table: ')+elapsed(j.checkStarted)+'</p>'+
       (j.checkComputed?.length?'<p>'+t('أعمدة تُحسب عند القراءة: ','Evaluated on read: ')+bid(j.checkComputed.join(', '))+'</p>':'')+
-      '<small>'+t('يبدأ النسخ المتوازي بعد التحقق. لا نعيد قراءة المصدر لفحص جدول مرحلي فارغ.','Parallel copying follows preflight. Empty stages need no source scan during this check.')+'</small></div>';
+      projectionInfo(j)+'<small>'+t('يبدأ النسخ المتوازي بعد التحقق. لا نعيد قراءة المصدر لفحص جدول مرحلي فارغ.','Parallel copying follows preflight. Empty stages need no source scan during this check.')+'</small></div>';
   }
   if(!j.workingTables?.length)return '';
   return '<div class="calcInfo" id="activeRead">'+t('قيد المعالجة: ','In progress: ')+bid(j.workingTables.join(' · '))+
-    ' · '+t('منذ آخر تغيير في قائمة الجداول: ','Time on this set: ')+elapsed(j.workStarted)+'</div>';
+    ' · '+t('منذ آخر تغيير في قائمة الجداول: ','Time on this set: ')+elapsed(j.workStarted)+projectionInfo(j)+'</div>';
 }
 function transferStats(j){
   if(j.phase==='recover')return [[t('جداول فُحصت','Tables checked'),j.completed||0],
     [t('صفوف مطابقة','Matching rows'),j.reusedRows||0],[t('جداول فارغة للنقل','Empty stages queued'),j.deferredEmpty||0],
     [t('صفوف الجدول الحالي','Current source rows'),j.checkRows??0]];
   return [[t('الصفوف المنقولة','Rows copied'),j.snapshot||0],
-    [t('الصفوف المفحوصة','Rows checked'),j.verified||0],
+    [t('الصفوف المفحوصة','Rows checked'),Math.max(j.scanned||0,j.verified||0)],
     [t('العمّال النشطون / الحد','Active workers / limit'),(j.activeWorkers||0)+' / '+j.workers],
     [t('متوسط الصفوف / ثانية','Average rows / sec'),j.rowRate||0]];
 }
 function transferMeter(j){
   if(!j?.workers||j.status!=='running')return '';
-  const copying=j.phase==='copy',rows=copying?(j.snapshot||0)+(j.reusedRows||0):j.verified||0;
+  const copying=j.phase==='copy',rows=copying?(j.snapshot||0)+(j.reusedRows||0):Math.max(j.scanned||0,j.verified||0);
+  const estimate=copying?(j.keyedEstimate??j.estimatedRows):j.estimatedRows;
   const meter=(label,n,m,estimated=false)=>'<div><div class="line"><span>'+label+'</span><bdi>'+num(n)+' / '+(estimated?'≈ ':'')+num(m)+'</bdi></div>'+
     '<progress max="'+Math.max(m,1)+'" value="'+Math.min(n,m)+'" aria-label="'+label+'"></progress></div>';
   return '<div id="transferMeter">'+meter(t('جداول المرحلة','Tables this phase'),j.completed,j.phase==='recover'?j.checking:j.total)+
     (j.partsTotal?meter(t('أجزاء العمل','Work units'),j.partsDone,j.partsTotal):'')+
-    ((copying||j.phase==='compare')&&j.estimatedRows?meter(t('صفوف المرحلة','Rows this phase'),rows,j.estimatedRows,true):'')+'</div>';
+    ((copying||j.phase==='compare')&&estimate?meter(t('صفوف المرحلة','Rows this phase'),rows,estimate,true):'')+'</div>';
 }
 function renderManage(){
   const el=$('manage'),j=active||lastJob;
@@ -920,7 +958,7 @@ function renderManage(){
     '</div><div class="flow">'+flowSide(j,'src')+icon('arrow','direction')+flowSide(j,'dst')+'</div>'+
     mappingReport(group)+'<div class="strip"><div class="hint">'+icon('tune')+capture+' · '+t('حد الدفعة ','Batch limit ')+num(j?.cap||val('cap'))+'</div>'+controls+'</div></article>'+
     transferMeter(j)+(j?.action==='resume'?'<p class="resumeNote">'+t('صفوف موجودة مطابقة: ','Matching rows retained: ')+num(j.reusedRows||0)+' · '+t('جداول مكتملة مسبقًا: ','Previously complete tables: ')+num(j.reusedTables||0)+'</p>':'')+
-    activeRead(j)+(j?.error?'<div class="notice">'+esc(errorText(j.error))+'</div>':'')+
+    timing(j)+activeRead(j)+(j?.error?'<div class="notice">'+esc(errorText(j.error))+'</div>':'')+
     (j?'<div class="stats">'+stats.map(([name,n])=>'<div class="panel"><span class="muted">'+name+'</span><strong>'+(typeof n==='string'?bid(n):num(n))+'</strong></div>').join('')+'</div>':'')+
     (j?'<div class="line block panel"><span>'+esc(date(j.started))+' · '+(j.ms!=null?num(j.ms)+' ms':phaseText(j))+
      (j.snapshot!=null?' · '+num(j.snapshot)+' '+t('صف','rows'):'')+'</span>'+button('jobDetails','history',t('تفاصيل العملية','Job details'))+'</div>':'')+

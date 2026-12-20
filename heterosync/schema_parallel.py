@@ -1,10 +1,12 @@
 """Bounded work queue for independent schema reads and private staging writes."""
-from collections import Counter, deque
+from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from contextlib import closing
 from dataclasses import dataclass
 from multiprocessing import get_context
+from time import monotonic
 
+from . import adaptive
 from .engine import Stop, require
 from .schema_plan import digest, ms
 
@@ -52,7 +54,10 @@ class Part:
 
 def divide(src,t,workers):
     key = integer_key(t)
-    threshold = 4096 if t.get('evaluation',{}).get('runtime') else PART_ROWS
+    if t.get('useWindow'):
+        return [Part(t)]
+    weighted = min(8,max(1,adaptive.weight(t)//4))
+    threshold = 4096//weighted if t.get('evaluation',{}).get('runtime') else PART_ROWS
     if workers==1 or not key or t['rows']<threshold:
         return [Part(t)]
     col = ms(key)
@@ -61,7 +66,7 @@ def divide(src,t,workers):
     if lo is None or lo==hi:
         return [Part(t)]
     span = int(hi)-int(lo)+1
-    count = min(span,workers*4,max(workers,(int(t['rows'])+threshold-1)//threshold))
+    count = min(span,workers*(8 if weighted>1 else 4),max(workers,(int(t['rows'])+threshold-1)//threshold))
     # Open outer bounds also catch unexpected target rows beyond the source extrema.
     edges = [None]+[int(lo)+span*i//count for i in range(1,count)]+[None]
     return [Part(t,a,b) for a,b in zip(edges,edges[1:])]
@@ -73,7 +78,7 @@ def schedule(src,tables,workers,stop):
     for t in tables:
         check(stop)
         parts = divide(src,t,workers)
-        tasks.extend((t['rows']/len(parts),part) for part in parts)
+        tasks.extend((adaptive.weight(t)*t['rows']/len(parts),part) for part in parts)
     return [part for _,part in sorted(tasks,key=lambda x:-x[0])]
 
 
@@ -100,6 +105,7 @@ def _execute(part,name,cap,writing):
     from .desk.control import error_code
     s = _state
     token,counters = s['token'],s['counters']
+    slot = None
     def progress(snapshot=0,batches=0):
         with counters.get_lock():
             counters[0] += snapshot
@@ -124,10 +130,21 @@ def _execute(part,name,cap,writing):
                 s['pair'] = src,dst
         src,dst = s['pair']
         check(token)
+        if part.expected is None and part.table.get('evaluation',{}).get('functions'):
+            if 'spid' not in s:
+                s['spid'] = src.execute('SELECT @@SPID').fetchone()[0]
+            with counters.get_lock():
+                slot = next(i for i in range(4,len(counters)) if not counters[i])
+                counters[slot] = s['spid']
         if writing:
             return transfer_part(src,dst,part,name,cap,token,progress)
         else:
-            return verify(src,dst,part.table,name,cap,token,part)
+            scanned = 0
+            def on_read(n):
+                nonlocal scanned
+                progress(snapshot=n-scanned)
+                scanned = n
+            return verify(src,dst,part.table,name,cap,token,part,on_read=on_read)
     except Cancelled:
         raise
     except Exception as exc:
@@ -138,20 +155,24 @@ def _execute(part,name,cap,writing):
         raise Stop(code) from None
     finally:
         with counters.get_lock():
+            if slot is not None:
+                counters[slot] = 0
             counters[2] -= 1
 
 
-def dispatch(tasks,workers,session,stop,progress,names,cap,local,receive,prepare=None):
+def dispatch(tasks,workers,session,stop,progress,names,cap,local,receive,prepare=None,observe=None):
     """One outstanding task per process. Only the coordinator creates staging tables."""
     slots = min(workers,len(tasks))
     require(1<=slots<=MAX_WORKERS,'RANGE')
-    pending = deque(tasks)
+    pending = adaptive.WorkQueue(tasks)
     remaining = Counter(part.table['id'] for part in tasks)
     done = complete = 0
     progress(partsTotal=len(tasks),partsDone=0,completed=0,activeWorkers=0)
-    def running(parts):
+    def running(parts,ids=()):
         labels = sorted({p.table['schema']+'.'+p.table['name'] for p in parts})
-        progress(workingTables=labels)
+        hints = adaptive.labels(p.table for p in parts if p.expected is None)
+        current = observe.sample(ids,hints['candidateFunctions']) if observe else []
+        progress(workingTables=labels,observedFunctions=current,**hints)
     def finish(part,row):
         nonlocal done,complete
         check(stop)
@@ -175,34 +196,40 @@ def dispatch(tasks,workers,session,stop,progress,names,cap,local,receive,prepare
         require(session and session[0] is not None,'SCHEMA_SESSION')
         ctx = get_context('spawn')
         token = ctx.Event()
-        counts = ctx.Array('q',4)
+        counts = ctx.Array('q',4+slots)
         sent_rows = sent_batches = 0
         def flush():
             nonlocal sent_rows,sent_batches
-            rows,batches,active,peak = counts[:]
+            rows,batches,active,peak = counts[:4]
             changes = dict(activeWorkers=active,peakWorkers=peak)
             if rows!=sent_rows:
-                changes.update(snapshot=rows-sent_rows,batches=batches-sent_batches)
+                if prepare:
+                    changes.update(snapshot=rows-sent_rows,batches=batches-sent_batches)
+                else:
+                    changes.update(scanned=rows-sent_rows)
                 sent_rows,sent_batches = rows,batches
             progress(**changes)
         with ProcessPoolExecutor(max_workers=slots,mp_context=ctx,initializer=_initialize,
                                  initargs=(*session,token,counts)) as pool:
-            live = {}
+            live,started = {},{}
             try:
                 while live or pending:
                     check(stop)
                     while pending and len(live)<slots:
                         check(stop)
-                        part = pending.popleft()
+                        part = pending.take()
                         if prepare:
                             prepare(part)
                         job = pool.submit(_execute,part,names[part.table['id']],cap,prepare is not None)
                         live[job] = part
-                    running(live.values())
+                        started[job] = monotonic()
+                    running(live.values(),counts[4:])
                     ready,_ = wait(live,timeout=0.15,return_when=FIRST_COMPLETED)
                     flush()
                     for job in ready:
-                        finish(live.pop(job),job.result())
+                        part = live.pop(job)
+                        pending.observe(part,monotonic()-started.pop(job))
+                        finish(part,job.result())
                 require(done==len(tasks),'SCHEMA_PARITY')
             finally:
                 # Signal at batch boundaries and join before the staging owner cleans up.
@@ -210,5 +237,5 @@ def dispatch(tasks,workers,session,stop,progress,names,cap,local,receive,prepare
                 for job in live:
                     job.cancel()
     finally:
-        progress(workingTables=[])
+        progress(workingTables=[],candidateFunctions=[],windowColumns=[],observedFunctions=[])
         progress(activeWorkers=0)
