@@ -27,6 +27,7 @@ class LocalPinTests(unittest.TestCase):
         self.pin.parent.mkdir()
         self.enterContext(patch.object(live_desk, 'OUT', root))
         self.pem = root / 'mysql-local.pem'
+        self.user_pem = self.pin.with_name('mysql-local.pem')
 
     def test_absent_pin_is_not_learned_from_pem(self):
         self.pem.write_text(ssl.DER_cert_to_PEM_cert(b'fixture'), 'ascii')
@@ -51,6 +52,51 @@ class LocalPinTests(unittest.TestCase):
         self.pem.write_text(ssl.DER_cert_to_PEM_cert(b'fixture'), 'ascii')
         with self.assertRaisesRegex(Stop, '^PIN$'):
             self.backend.pinned_context()
+
+    def test_missing_workspace_reads_user_leaf_after_independent_pin_check(self):
+        self.pin.write_text(hashlib.sha256(b'fixture').hexdigest(), 'ascii')
+        pem = ssl.DER_cert_to_PEM_cert(b'fixture')
+        self.user_pem.write_text(pem, encoding='utf-8-sig')
+        with patch.object(ssl.SSLContext, 'load_verify_locations') as load:
+            ctx = self.backend.pinned_context()
+            load.assert_called_once_with(cadata=pem.strip())
+        self.assertEqual(ctx.verify_mode, ssl.CERT_REQUIRED)
+        self.assertEqual(ctx.pin, self.backend.mysql_pin())
+        self.assertFalse(self.pem.exists())
+
+    def test_malformed_or_wrong_workspace_never_uses_user_leaf(self):
+        self.pin.write_text(hashlib.sha256(b'fixture').hexdigest(), 'ascii')
+        self.user_pem.write_text(ssl.DER_cert_to_PEM_cert(b'fixture'), 'ascii')
+        for text, code in [('broken', 'PIN_CERT'), (ssl.DER_cert_to_PEM_cert(b'wrong'), 'PIN')]:
+            self.pem.write_text(text, 'ascii')
+            with self.assertRaisesRegex(Stop, '^'+code+'$'):
+                self.backend.pinned_context()
+        self.pem.unlink()
+        self.pem.mkdir()
+        with self.assertRaisesRegex(Stop, '^PIN_CERT$'):
+            self.backend.pinned_context()
+
+    def test_user_leaf_does_not_bootstrap_or_override_trust(self):
+        pem = ssl.DER_cert_to_PEM_cert(b'fixture')
+        self.user_pem.write_text(pem, 'ascii')
+        with self.assertRaisesRegex(Stop, '^PIN_MISSING$'):
+            self.backend.pinned_context()
+        self.pin.write_text('ab' * 32, 'ascii')
+        with self.assertRaisesRegex(Stop, '^PIN$'):
+            self.backend.pinned_context()
+        for invalid in (pem + pem, pem + 'PRIVATE KEY', 'invalid'):
+            self.user_pem.write_text(invalid, 'ascii')
+            with self.assertRaisesRegex(Stop, '^PIN_CERT$'):
+                self.backend.pinned_context()
+
+    def test_workspace_leaf_wins_even_if_user_certificate_is_invalid(self):
+        pem = ssl.DER_cert_to_PEM_cert(b'fixture')
+        self.pem.write_text(pem, 'ascii')
+        self.user_pem.write_text('broken', 'ascii')
+        self.pin.write_text(hashlib.sha256(b'fixture').hexdigest(), 'ascii')
+        with patch.object(ssl.SSLContext, 'load_verify_locations') as load:
+            self.backend.pinned_context()
+            load.assert_called_once_with(cadata=pem.strip())
 
     def test_wrong_peer_is_closed_before_driver_can_use_socket(self):
         ctx = self.backend._PinnedContext(ssl.PROTOCOL_TLS_CLIENT)

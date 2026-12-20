@@ -182,13 +182,16 @@ def source(opts, secret):
         raise
 
 
+def _local_trust_dir():
+    return Path(os.getenv('LOCALAPPDATA', Path.home())) / 'HeteroSync'
+
+
 def mysql_pin():
     """Read an independently provisioned pin. Never learn it from the server or PEM."""
     value = os.getenv('HS_LOCAL_PIN')
     if value is None:
-        folder = Path(os.getenv('LOCALAPPDATA', Path.home())) / 'HeteroSync'
         try:
-            value = (folder / 'mysql-local.sha256').read_text('ascii')
+            value = (_local_trust_dir() / 'mysql-local.sha256').read_text('ascii')
         except FileNotFoundError as exc:
             raise Stop('PIN_MISSING') from exc
         except (OSError, UnicodeError) as exc:
@@ -210,11 +213,26 @@ class _PinnedContext(ssl.SSLContext):
         return peer
 
 
+def _local_mysql_pem():
+    """A configured workspace leaf takes precedence, including errors and mismatches."""
+    workspace = OUT / 'mysql-local.pem'
+    try:
+        data = workspace.read_bytes()
+    except FileNotFoundError:
+        # Only absent workspace material may use the per-user public certificate.
+        # A broken symlink, access error or malformed certificate is not absence.
+        if workspace.is_symlink():
+            raise
+        data = (_local_trust_dir() / workspace.name).read_bytes()
+    return data.removeprefix(b'\xef\xbb\xbf').decode('ascii').replace('\r\n','\n').strip()
+
+
 def pinned_context():
     pin = mysql_pin()
     try:
-        pem = (OUT / 'mysql-local.pem').read_text('ascii').strip()
-        require(pem.count('-----BEGIN CERTIFICATE-----') == 1 and 'PRIVATE KEY' not in pem,
+        pem = _local_mysql_pem()
+        require(pem.count('-----BEGIN CERTIFICATE-----') == 1 and
+                pem.count('-----END CERTIFICATE-----') == 1 and 'PRIVATE KEY' not in pem,
                 'PIN_CERT')
         require(hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest() == pin, 'PIN')
         ctx = _PinnedContext(ssl.PROTOCOL_TLS_CLIENT)

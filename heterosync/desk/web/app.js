@@ -90,7 +90,7 @@ function errorText(code){
     PERMISSION:t('راجع صلاحيات الحساب وإعدادات CDC وحالة مهمة الالتقاط.','Check permissions, CDC configuration and the capture job.'),
     PIN_MISSING:t('بصمة MySQL غير مضبوطة. افتح المشغّل المحلي أو اضبط HS_LOCAL_PIN ثم أعد تشغيل الواجهة.','No MySQL pin configured. Use the local launcher or set HS_LOCAL_PIN and restart the console.'),
     PIN_FORMAT:t('تحقّق من صيغة بصمة MySQL. يجب أن تتكون من 64 رمزاً سداسياً عشرياً.','Check the MySQL pin. It must contain 64 hexadecimal characters.'),
-    PIN_CERT:t('تعذّرت قراءة شهادة MySQL. تحقّق من ملف runs/local/mysql-local.pem.','Cannot read the MySQL certificate. Check runs/local/mysql-local.pem.'),
+    PIN_CERT:t('تعذّرت قراءة شهادة MySQL العامة. افحص runs/local/mysql-local.pem أولًا. إذا كان غائبًا، افحص %LOCALAPPDATA%\\HeteroSync\\mysql-local.pem.','Cannot read the MySQL public certificate. Check runs/local/mysql-local.pem first. If absent, check %LOCALAPPDATA%\\HeteroSync\\mysql-local.pem.'),
     PIN:t('شهادة MySQL لا تطابق البصمة الموثّقة. تحقّق من هوية الخادم قبل تغيير البصمة.','MySQL certificate does not match the trusted pin. Verify the server identity before changing the pin.'),
     CERT:t('تحقّق من شهادة TLS واسم الخادم.','Check the TLS certificate and host name.'),
     HOST:t('اسم المضيف غير صالح.','Invalid host name.'),

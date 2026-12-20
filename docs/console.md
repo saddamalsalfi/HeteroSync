@@ -48,7 +48,7 @@
 - النقل أحادي الاتجاه ويشمل `hs_parent` و`hs_child` معاً. جداول التجميع والتقارير الأخرى خارج هذا النقل. تصفح قاعدة لا يعني أنها مهيأة للمزامنة. راجع [بروتوكول الخادمين](live.ar.md) و[مخطط المصدر](../heterosync/sql/replication/source.sql) و[مخطط الوجهة](../heterosync/sql/replication/target.sql) قبل تجهيز أي زوج فارغ. لا تعِد تطبيق ملفات الإنشاء على اسمًا افتراضيًا للقاعدتين.
 - معرّف التدفق في **إعدادات متقدمة** جزء من بصمة الاستئناف. اتركه كما هو للقاعدة الحالية، واستخدم معرّف التدفق الأصلي عند استئناف زوج آخر. حد الدفعة يقاس بصور CDC، وليس بعدد الصفوف النهائية.
 - الإعداد المحلي يستخدم المسح اليدوي لكل دورة عند توقف SQL Server Agent. إذا كانت مهمة الالتقاط نشطة، اختر SQL Server Agent بدلاً من المسح اليدوي. لا تغيّر الواجهة حالة خدمات النظام.
-- تُخزَّن الإعدادات والسجلات على الجهاز في `%LOCALAPPDATA%\HeteroSync\desk.sqlite`. كلمات المرور وشهادة CA الإضافية لا تُخزَّن في هذه القاعدة. يستخدم الاتصال المحلي شهادة MySQL التي يزوّدها المستخدم بعد ضبط البصمة الموثّقة في `runs/local/mysql-local.pem`. للاتصال عبر الشبكة اختر TCP وTLS بشهادات موثوقة مطابقة لأسماء المضيفين.
+- تُخزَّن الإعدادات والسجلات على الجهاز في `%LOCALAPPDATA%\HeteroSync\desk.sqlite`. كلمات المرور وشهادة CA الإضافية لا تُخزَّن في هذه القاعدة. تُحفظ شهادة MySQL العامة في `runs/local/mysql-local.pem` أو في مجلد إعدادات المستخدم كما هو موضح أدناه، وتبقى البصمة الموثّقة مستقلة عنها. للاتصال عبر الشبكة اختر TCP وTLS بشهادات موثوقة مطابقة لأسماء المضيفين.
 
 ## English
 
@@ -84,7 +84,7 @@ If the old console is open, stop active replication, wait until stopped, press C
 
 The live CDC contract is one-way SQL Server 2022 to MySQL 8.4 or 8.0.43, for `hs_parent` and `hs_child` together. This does not replicate aggregate or reporting tables. The database picker does not create schemas. See [source](../heterosync/sql/replication/source.sql) and [target](../heterosync/sql/replication/target.sql) for new, empty pairs only. Retain the existing stream epoch when resuming. The batch cap counts CDC images. Use manual scanning only with permission and an inactive capture job; switch to SQL Server Agent when the capture job is active.
 
-Profile metadata and job summaries are in `%LOCALAPPDATA%\HeteroSync\desk.sqlite`. Passwords and the optional CA input are session-only. After the pin is configured, local MySQL pin mode uses the user-provided certificate in `runs/local/mysql-local.pem`. Network connections require verified TLS.
+Profile metadata and job summaries are in `%LOCALAPPDATA%\HeteroSync\desk.sqlite`. Passwords and the optional CA input are session-only. After the pin is configured, local MySQL pin mode uses the workspace or per-user public certificate described below. Network connections require verified TLS.
 
 ## التشغيل من الطرفية · Terminal
 
@@ -107,9 +107,9 @@ The template account and database names are examples. Use the original stream ep
 
 ### Local MySQL pin · بصمة MySQL المحلية
 
-For pinned mode on localhost:3306, supply the public leaf certificate at `runs/local/mysql-local.pem`. Obtain its SHA-256 fingerprint (DER bytes, 64 hex characters) from an independently verified source. Set `HS_LOCAL_PIN` before launch or save just that fingerprint in `%LOCALAPPDATA%\HeteroSync\mysql-local.sha256` (when LOCALAPPDATA is unset: `~/HeteroSync/mysql-local.sha256`). An explicit environment value takes precedence even if invalid. The console never learns a new pin from the connection. A missing pin, malformed pin, unreadable PEM and a mismatch are separate errors. This applies to the console, not the optional research harness.
+For pinned mode on localhost:3306, place the public leaf certificate at `runs/local/mysql-local.pem` in the launch directory. Only if this file is absent does the console look for `%LOCALAPPDATA%\HeteroSync\mysql-local.pem` (`~/HeteroSync/mysql-local.pem` without LOCALAPPDATA). A malformed, unreadable or mismatching workspace certificate blocks the connection. Keep only a single public leaf in each PEM file; never copy private keys. The user-level file avoids re-provisioning each checkout. Obtain its SHA-256 fingerprint (DER bytes, 64 hex characters) from an independently verified source. Set `HS_LOCAL_PIN` before launch or save just that fingerprint in `%LOCALAPPDATA%\HeteroSync\mysql-local.sha256` (when LOCALAPPDATA is unset: `~/HeteroSync/mysql-local.sha256`). An explicit environment value takes precedence even if invalid. The console never learns a new pin from the connection. A missing pin, malformed pin, unreadable PEM and a mismatch are separate errors. This applies to the console, not the optional research harness.
 
-للاتصال المحلي على المنفذ 3306، ضع الشهادة العامة في `runs/local/mysql-local.pem`. احفظ البصمة الموثّقة فقط في `%LOCALAPPDATA%\HeteroSync\mysql-local.sha256` أو اضبط `HS_LOCAL_PIN` قبل التشغيل. للمتغيّر الأولوية، حتى إن كانت قيمته غير صحيحة. لا تغيّر البصمة عند ظهور اختلاف قبل التحقّق من هوية الخادم.
+للاتصال المحلي على المنفذ 3306، ضع الشهادة العامة في `runs/local/mysql-local.pem` داخل مجلد التشغيل. عند غياب الملف فقط، تبحث الواجهة في `%LOCALAPPDATA%\HeteroSync\mysql-local.pem`. لا تُستخدم النسخة الثانية لتجاوز شهادة تالفة أو غير مطابقة. انسخ شهادة الخادم العامة وحدها دون مفاتيح خاصة. احفظ البصمة الموثّقة فقط في `%LOCALAPPDATA%\HeteroSync\mysql-local.sha256` أو اضبط `HS_LOCAL_PIN` قبل التشغيل. للمتغيّر الأولوية، حتى إن كانت قيمته غير صحيحة. لا تغيّر البصمة عند ظهور اختلاف قبل التحقّق من هوية الخادم.
 
 إعدادات الاتصال الافتراضية أمثلة وليست خوادم مكتشفة. عند استئناف المزامنة احتفظ بمعرّف التدفق الأصلي. استخدم TLS بشهادة موثوقة أو اضبط بصمة الشهادة المحلية التي تحققت منها بصورة مستقلة. لا ترفع الشهادات أو تقارير التشغيل إلى GitHub.
 
