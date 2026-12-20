@@ -97,6 +97,10 @@ def main():
     except OSError:
         sys.exit('Port 8775 is busy. Close the previous HeteroSync console before restarting.')
     with server:
+        from ..knowledge import store
+        print('Checking UDMSR reference data...', flush=True)
+        state = store.first_run()
+        print('UDMSR:', state['state'], state.get('version',''), flush=True)
         url='http://'+server.address+'/#'+server.token
         print('HeteroSync | Local session only. Keep this window open. Ctrl+C to exit.')
         print('If your browser did not start, open this private URL:\n'+url,flush=True)

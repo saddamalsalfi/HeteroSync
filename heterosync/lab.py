@@ -392,6 +392,8 @@ def c25(a,b):
     return result
 
 def collect():
+    from .knowledge import provider
+    _, reference, _ = provider.planning(bm.ranges(), include_rules=False)
     records=[]
     for number in range(1,26):
         name='c%02d'%number
@@ -407,7 +409,7 @@ def collect():
             records.append(dict(id=number,test=name,status=status,
                 elapsed_s=round(time.perf_counter()-start,5),evidence=evidence))
             print(name,status,str(evidence)[:125],flush=True)
-    return dict(release=__version__,python=platform.python_version(),sqlite=sqlite3.sqlite_version,
+    return dict(release=__version__,reference=reference,python=platform.python_version(),sqlite=sqlite3.sqlite_version,
                 platform=platform.platform(),live_pair_tested=False,run_at_utc=datetime.now(timezone.utc).isoformat(),records=records)
 
 if __name__=='__main__':

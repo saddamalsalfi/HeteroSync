@@ -53,6 +53,7 @@ function errorText(code){
   if(pair)return t('الزوج ','Pair ')+pair[1]+': '+errorText(pair[2]);
   const map={
     CATALOG_INVALID:t('تحقق من سلامة كتالوج heterosync/reference/catalog.sqlite وتعريفات الاتصال.','Check heterosync/reference/catalog.sqlite and its connector definitions.'),
+    REFERENCE_UPDATE:t('تعذّر تحديث UDMSR. تحقّق من الاتصال ووضع العمل دون إنترنت. احتُفظ بالنسخة السابقة.','UDMSR update failed. Check connectivity and offline mode. Existing files were kept.'),
     RESTART:t('أعد تشغيل Start-HeteroSync.cmd لتحميل إصدار الواجهة الجديد.','Restart Start-HeteroSync.cmd to load the new console.'),
     VERSION:t('اختر إصداراً مُعرّفاً في الكتالوج.','Choose a version defined in the catalog.'),
     BUILD:t('الإصدار الفعلي لا يطابق الإصدار المختار. راجع نوع المحرك وإصداره.','The detected server version does not match your selection. Check the engine and version.'),
@@ -175,22 +176,82 @@ function validateRows(cfg){
   if(!cfg.src.db||!cfg.dst.db||cfg.links.some(r=>!r.src||!r.dst))throw Error('INCOMPLETE');
 }
 function catalogDialog(){
+  const ref=catalog.reference, available=ref.state==='ready';
+  const src=engine('src'),dst=engine('dst');
+  const identity=available?
+    '<div class="refInfo"><strong>'+bid('UDMSR v'+ref.version)+'</strong><span class="pill good">'+t('نسخة موثّقة','Verified snapshot')+'</span></div>'+
+    '<p>'+num(ref.counts.features)+' '+t('سجل تعريف','features')+' · '+num(ref.counts.mappings)+' '+t('قاعدة ربط','mappings')+'</p>'+
+    '<a target="_blank" rel="noreferrer" href="https://doi.org/'+esc(ref.doi)+'">'+bid(ref.doi)+'</a>':
+    '<strong>'+t('الكتالوج المضمّن فقط','Bundled catalog only')+'</strong><p>'+
+    t('بيانات UDMSR غير متاحة أو لم تجتز التحقق.','UDMSR is unavailable or did not pass validation.')+' '+bid(ref.state)+'</p>';
   modal(t('دليل محركات قواعد البيانات','Database engine directory'),
-    '<p><bdi>catalog.sqlite · v'+esc(catalog.revision)+'</bdi> · '+num(catalog.directory.length)+' '+t('محركاً','engines')+'</p>'+
-    '<input id="findEngine" dir="auto" placeholder="'+t('ابحث باسم المحرك أو نوع البيانات','Search by engine name or model')+'">'+
+    '<section class="snapshot">'+identity+'<div class="refActions"><button id="refreshRef">'+t('تحديث المرجع','Update snapshot')+'</button>'+
+    (available?'<button id="viewRules" class="primary">'+t('قواعد الزوج الحالي','Pair mappings')+'</button>':'')+'</div>'+
+    '<div id="refStatus" class="small" role="status"></div></section>'+
+    '<p>'+num(catalog.directory.length)+' '+t('محركاً','engines')+' · '+t('سياسة الموصّلات','Connector policy')+' '+bid('v'+catalog.revision)+'</p>'+
+    '<input id="findEngine" dir="auto" placeholder="'+t('ابحث باسم المحرك أو الشركة أو النموذج','Search by engine, organization or model')+'">'+
     '<div id="engineItems"></div><p class="small">'+t('وجود المحرك في الدليل لا يعني توفّر موصّل له. تعرض حقول الاتصال الموصّلات المنفّذة فقط.','Directory entries are references. Only implemented connectors appear in the form.')+'</p>');
+  $('refreshRef').onclick=async e=>{
+    const button=e.currentTarget,status=$('refStatus');
+    button.disabled=true;status.textContent=t('جارٍ التنزيل والتحقق…','Downloading and verifying…');
+    try{
+      catalog=await api('reference-update');
+      profiles();
+      if(button.isConnected&&$('modal').open)catalogDialog();
+      notify(t('تم التحقق من نسخة UDMSR','UDMSR snapshot verified'));
+    }catch(err){status.textContent=errorText(err.message);}
+    finally{button.disabled=false;}
+  };
+  if(available)$('viewRules').onclick=async e=>{
+    const button=e.currentTarget, status=$('refStatus');
+    button.disabled=true;
+    try{
+      const result=await api('reference-rules',{src:src.id,dst:dst.id});
+      if(!button.isConnected||!$('modal').open)return;
+      if(result.reference.sha256!==ref.sha256){status.textContent=t('تغيّر المرجع، أعد تحميل الصفحة.','Reference changed. Reload the page.');return;}
+      mappingsDialog(src,dst,result.rules);
+    }catch(err){status.textContent=errorText(err.message);}
+    finally{button.disabled=false;}
+  };
   const draw=()=>{
     const search=val('findEngine').toLowerCase().trim();
-    const list=catalog.directory.filter(x=>[x.name,x.model,x.dialect].join(' ').toLowerCase().includes(search));
+    const list=catalog.directory.filter(x=>[x.name,x.model,x.dialect,x.organizations].join(' ').toLowerCase().includes(search));
     list.sort((a,b)=>Number(catalog.connectors.some(c=>c.engineId===b.id))-Number(catalog.connectors.some(c=>c.engineId===a.id)));
     $('engineItems').innerHTML=list.map(row=>{
       const ready=catalog.connectors.some(c=>c.engineId===row.id);
       return '<div class="entry"><div><strong>'+bid(row.name)+'</strong> '+bid(row.versions||'')+
-        '<div class="muted small">'+esc(row.model||'—')+(row.types?' · '+row.types+' '+t('نوع بيانات','data types'):'')+'</div></div>'+
+        '<div class="muted small">'+esc(row.model||'—')+(row.types?' · '+row.types+' '+t('نوع بيانات','data types'):'')+'</div>'+
+        (row.organizations?'<div class="muted small">'+esc(row.organizations)+'</div>':'')+'</div>'+
         '<span class="pill '+(ready?'good':'')+'">'+(ready?t('موصّل متاح','Connector'):t('مرجع','Reference'))+'</span></div>';
     }).join('')||'<p>'+t('لا توجد نتائج','No results')+'</p>';
   };
   $('findEngine').oninput=draw;draw();$('findEngine').focus();
+}
+function mappingsDialog(src,dst,rules){
+  modal(t('الربط الدلالي للأنواع','Type mapping review'),
+    '<div class="refInfo">'+bid(src.name+' '+src.label+' → '+dst.name+' '+dst.label)+
+    '<button class="bare" id="backToCatalog">'+t('الدليل','Directory')+'</button></div>'+
+    '<p>'+bid('UDMSR v'+catalog.reference.version)+' · '+t('للمراجعة فقط. لا تُنفّذ الشروط تلقائياً.','Advisory only. Conditions are not executed.')+'</p>'+
+    '<input id="ruleFilter" dir="auto" placeholder="'+t('ابحث عن نوع أو مخاطرة','Filter by type or risk')+'">'+
+    '<div id="ruleCount" class="muted small" role="status"></div><div id="ruleItems"></div>');
+  $('backToCatalog').onclick=catalogDialog;
+  function draw(){
+    const q=val('ruleFilter').trim().toLowerCase();
+    const matches=rules.filter(r=>[r.src_name,r.dst_name,r.risk].join(' ').toLowerCase().includes(q));
+    $('ruleCount').textContent=num(matches.length)+t(' من ',' of ')+num(rules.length);
+    $('ruleItems').innerHTML=matches.map(r=>{
+      const details=[[t('الشرط','Condition'),r.condition_text],[t('التحويل','Strategy'),r.strategy],
+        [t('الخسارة المحتملة','Possible loss'),r.potential_loss],[t('البديل','Alternative'),r.alternative],
+        [t('عند الإخفاق','On failure'),r.on_failure],[t('الدليل','Evidence'),[r.basis,r.grade,r.testing].join(' · ')],
+        [t('المصدر','Source'),r.locator]];
+      return '<details class="rule"><summary>'+bid('#'+r.id+'  '+r.src_name+' → '+r.dst_name)+
+        '<span>'+esc(r.risk)+'</span></summary>'+details.map(([k,v])=>'<p><strong>'+k+'</strong><br>'+bid(v||'—')+'</p>').join('')+'</details>';
+    }).join('')||'<p>'+t('لا توجد قاعدة مطابقة لهذين الإصدارين.','No matching rule for these exact versions.')+'</p>';
+    $('ruleItems').querySelectorAll('details').forEach(row=>{
+      row.ontoggle=()=>{if(row.open)row.scrollIntoView({block:'start'});};
+    });
+  }
+  $('ruleFilter').oninput=draw;draw();$('ruleFilter').focus();
 }
 function updateMode(side){
   const mode=val(side+'Mode'),win=mode==='windows'||mode==='file';
@@ -387,6 +448,8 @@ function profiles(){
     (selected?'':option('',settings.name))+'</select></div>'+
     iconButton('editProfile','edit',t('تعديل الإعداد','Edit profile'))+
     iconButton('newProfile','plus',t('إعداد جديد','New profile'));
+  const ref=catalog.reference;
+  $('catalogButton').querySelector('bdi').textContent=ref.state==='ready'?'UDMSR':'v'+catalog.revision;
   $('catalogButton').onclick=catalogDialog;
   $('profile').value=selected;
   if(settings.name)$('profile').selectedOptions[0].textContent=settings.name;

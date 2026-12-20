@@ -235,3 +235,14 @@ summary{padding:14px}summary small{display:none}.profileBox select{width:calc(10
 #profiles .bare,#profiles #catalogButton{width:35px;padding:0}#profiles{gap:5px}.cardfoot .test{padding-inline:9px}.cardfoot .hint{max-width:100%}
 .cardfoot .hint .icon{width:13px}.cardtop .versionType select{font-size:13px}}
 @media(max-width:365px){.cardtop .dbArt{display:none}.versionType{flex-basis:37%}}
+.snapshot{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:14px;overflow-wrap:anywhere}
+.snapshot a{color:var(--blue)}.snapshot p{margin:6px 0}
+.refInfo,.refActions,.rule summary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.refActions{margin-top:12px}.refActions button{min-height:36px;padding-inline:10px;flex:auto}
+#refStatus:not(:empty){margin-top:9px;color:var(--sub)}
+#ruleCount{margin:10px 0}#ruleItems{max-height:52dvh;overflow:auto}
+.rule{overflow-wrap:anywhere;border-top:1px solid var(--line);padding:11px 3px}
+.rule summary{cursor:pointer;font-weight:600}
+.rule summary span{font-size:12px;color:#234ead;background:#eef4ff;border-radius:6px;padding:3px 7px}
+.rule[open] summary{color:var(--blue)}.rule p{font-size:13px}
+.rule p strong{color:var(--text)}

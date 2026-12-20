@@ -240,6 +240,8 @@ def report(db, rid):
                     "removed": list(map(json.loads, (b - a).elements())),
                 }
     unknown = {}
+    from .knowledge import provider
+    vocabulary, reference = provider.inventory(vid)
     for key, attr, stmt in [
         (
             "types",
@@ -264,7 +266,7 @@ def report(db, rid):
     ]:
         if key not in parts:
             continue
-        known = {r[0].casefold() for r in db.execute(stmt, (vid,) * stmt.count("?"))}
+        known = vocabulary.get(key) or {r[0].casefold() for r in db.execute(stmt, (vid,) * stmt.count("?"))}
         unknown[key] = sorted(
             {
                 r[attr]
@@ -275,6 +277,7 @@ def report(db, rid):
         )
     return dict(
         run=meta,
+        reference=reference,
         counts={k: len(v) for k, v in parts.items()},
         review_candidates=unknown,
         changes_from_approved=deltas,

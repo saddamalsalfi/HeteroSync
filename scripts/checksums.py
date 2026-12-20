@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ("catalog.sqlite", "connectors.json", "encodings.json", "words.json")
+FILES = ("catalog.sqlite", "connectors.json", "encodings.json", "words.json", "udmsr.json")
 
 
 def main():

@@ -4,6 +4,7 @@ The [MIT license](LICENSE) applies to original HeteroSync code and documentation
 
 | Material | Source and scope |
 | --- | --- |
+| Optional downloaded knowledge snapshot | [UDMSR 1.0.1](https://doi.org/10.5281/zenodo.25432581), Saddam Al-Slfi. Not redistributed in this package. Keep [UDMSR source acknowledgments and third-party terms](https://github.com/saddamalsalfi/UDMSR/blob/v1.0.1/NOTICE.md) with redistributed data. |
 | Engine directory | Historical HeteroSync import based on the [Carnegie Mellon Database of Databases](https://dbdb.io/browse). Legacy classifications are not independent verification of features. |
 | Keywords and encodings | Selected reference facts from [Microsoft](https://learn.microsoft.com/en-us/sql/t-sql/language-elements/reserved-keywords-transact-sql?view=sql-server-ver16), [MySQL](https://dev.mysql.com/doc/refman/8.4/en/keywords.html), [PostgreSQL](https://www.postgresql.org/docs/16/sql-keywords-appendix.html) and [SQLite](https://www.sqlite.org/lang_keywords.html). See the [PostgreSQL notice](notices/PostgreSQL.txt). |
 | Numerical domains and other mappings | The packaged SQLite seed records source locators, confidence and evidence in `source_registry` and `evidence`. A mapping is not a vendor guarantee. |

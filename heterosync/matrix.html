@@ -46,7 +46,7 @@ footer{padding:13px 0 25px;font-size:13px}.printhead,.printfoot,.metricTitle{dis
 }
 </style></head>
 <body><main>
-<header><div class="top"><span>نتائج المختبر المحلي</span><span dir="ltr" class="brand">HeteroSync  /  0.5</span></div>
+<header><div class="top"><span>نتائج المختبر المحلي</span><span dir="ltr" class="brand">HeteroSync  /  __RELEASE__</span></div>
 <h1>مصفوفة مشكلات مزامنة قواعد البيانات</h1>
 <p>تجارب محلية واختبارات محاكاة. لم تُشغَّل على زوج حي من SQL Server 2022 وMySQL 8.4. تعني «اجتاز» تحقّق معيار السيناريو المحدد، وقد يكون النجاح رفض كتابة غير آمنة.</p>
 <div class="stats" id="stats"></div></header>
@@ -79,7 +79,7 @@ function show(){
  by('empty').hidden=!!data.length
  let body=''
  for(let i=0;i<data.length;i+=5){
- body+='<section class="group"><div class="printhead"><div class="top"><b>مصفوفة مشكلات المزامنة</b><span dir="ltr">HeteroSync 0.5   /   '+esc(env.run_at_utc.slice(0,10))+'   /   '+(i/5+1)+' of '+Math.ceil(data.length/5)+'</span></div><p>نتائج محلية وفق معيار كل حالة. لا تشمل تشغيلاً بين خادمَي SQL Server وMySQL. يوضح الوسم أسلوب الاختبار.</p></div><table><thead><tr>'+labels.map(l=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody>'+data.slice(i,i+5).map(row).join('')+'</tbody></table><div class="printfoot">يُطابق رقم الحالة دالة الاختبار في <bdi>heterosync/lab.py</bdi>. ترد القياسات الخام في <bdi>evidence.json</bdi>. يُقاس الزمن داخل المختبر، وتشير «محاكاة» و«عطل محقون» إلى مدخلات اختبار مُنشأة عمداً.</div></section>'
+ body+='<section class="group"><div class="printhead"><div class="top"><b>مصفوفة مشكلات المزامنة</b><span dir="ltr">HeteroSync __RELEASE__   /   '+esc(env.run_at_utc.slice(0,10))+'   /   '+(i/5+1)+' of '+Math.ceil(data.length/5)+'</span></div><p>نتائج محلية وفق معيار كل حالة. لا تشمل تشغيلاً بين خادمَي SQL Server وMySQL. يوضح الوسم أسلوب الاختبار.</p></div><table><thead><tr>'+labels.map(l=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody>'+data.slice(i,i+5).map(row).join('')+'</tbody></table><div class="printfoot">يُطابق رقم الحالة دالة الاختبار في <bdi>heterosync/lab.py</bdi>. ترد القياسات الخام في <bdi>evidence.json</bdi>. يُقاس الزمن داخل المختبر، وتشير «محاكاة» و«عطل محقون» إلى مدخلات اختبار مُنشأة عمداً.</div></section>'
  }
  by('matrix').innerHTML=body
 }

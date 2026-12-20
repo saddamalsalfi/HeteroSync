@@ -290,11 +290,13 @@ def build(parts, schema):
     )
 
 
-def analyze(parts, ranges, old=None, schema="dbo", scope="fixture", mode="B2"):
+def analyze(parts, ranges, old=None, schema="dbo", scope="fixture", mode="B2", *, knowledge=None):
     if mode not in ("B0", "B1", "B2", "B3"):
         raise ValueError("Unknown mode")
     nodes, graph, flags, context = build(parts, schema)
     policy = digest([RULES, scope, schema, sorted(ranges.items()), context, flags])
+    if knowledge:
+        policy = digest([policy, knowledge[0]])
     hashes = {k: digest(v) for k, v in nodes.items()}
     full = not old or mode == "B0" or flags or old["policy"] != policy
     before = old["hashes"] if old else {}
@@ -349,7 +351,7 @@ def analyze(parts, ranges, old=None, schema="dbo", scope="fixture", mode="B2"):
     decision = worst(
         [x["decision"] for x in checks.values()] + (["REVIEW"] if flags else [])
     )
-    return dict(
+    result = dict(
         policy=policy,
         hashes=hashes,
         graph=graph,
@@ -364,3 +366,8 @@ def analyze(parts, ranges, old=None, schema="dbo", scope="fixture", mode="B2"):
         evaluated=len(affected & nodes.keys()),
         total=len(nodes),
     )
+    if knowledge:
+        from .knowledge.provider import match
+        result["reference"] = knowledge[0]
+        result["semantic_review"] = match(nodes, knowledge[1])
+    return result

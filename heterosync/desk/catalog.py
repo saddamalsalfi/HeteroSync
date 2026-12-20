@@ -7,6 +7,7 @@ import sqlite3
 
 from heterosync.metadata import digest, source, version, record
 from ..engine import require, Stop
+from ..knowledge import provider
 
 from ..paths import CATALOG, WORK_CATALOG, WORKSPACE as ROOT, ensure_writable
 
@@ -116,7 +117,7 @@ def read(path=None, directory=False):
             instances={r['alias']:dict(r) for r in db.execute("""SELECT alias,version_id,db_name,build
                     FROM database_instances WHERE alias IN ('hs-local-sqlserver','hs-local-mysql')""")}
             result = dict(revision=revision[0],connectors=connectors,routes=routes,instances=instances)
-            if directory:
+            if directory and not provider.directory(result):
                 rows=db.execute("""SELECT e.id,e.name,e.model_list AS model,e.dialect,
                      group_concat(v.version_label, ', ') AS versions,
                      (SELECT count(*) FROM data_types t JOIN database_versions z

@@ -7,6 +7,7 @@ from .paths import WORK_CATALOG, ensure_writable
 from heterosync.catalog import domains
 from heterosync.metadata import snapshot, version, now, digest, pack
 from heterosync.mica import analyze, RULES
+from .knowledge import provider
 
 
 def load(db, pid):
@@ -38,7 +39,10 @@ def plan(db, s, t, schema="dbo", parent=None):
         prior["scope"] != json.loads(pack(scope)) or prior["schema"] != schema
     ):
         raise ValueError("Baseline belongs to another scope")
-    result = analyze(parts, domains(db), prior, schema, scope, "B3")
+    ranges, state, rules = provider.planning(domains(db))
+    knowledge = (state, rules) if state["state"] == "ready" else None
+    result = analyze(parts, ranges, prior, schema, scope, "B3", knowledge=knowledge)
+    result["reference"] = state
     result.update(
         scope=scope, schema=schema, source_run=s, target_run=t, rule_version=RULES
     )
@@ -91,11 +95,19 @@ def latest(db, p):
             raise ValueError("New capture exists; replan")
     if p["rule_version"] != RULES:
         raise ValueError("Rules changed")
+    ranges = domains(db)
+    knowledge = None
+    if p.get("reference", {}).get("state") == "ready":
+        ranges, state, rules = provider.planning(ranges)
+        if state != p["reference"]:
+            raise ValueError("UDMSR reference changed or unavailable; restore the snapshot or replan")
+        knowledge = state, rules
     rebuilt = analyze(
         [snapshot(db, p["source_run"]), snapshot(db, p["target_run"])],
-        domains(db),
+        ranges,
         schema=p["schema"],
         scope=p["scope"],
+        knowledge=knowledge,
     )
     if rebuilt["fingerprint"] != p["fingerprint"]:
         raise ValueError("Baseline changed")

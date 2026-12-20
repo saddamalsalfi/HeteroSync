@@ -67,6 +67,10 @@ py -3.12 -m heterosync.desk
 
 ## الكتالوج · Catalog
 
+[UDMSR setup and rule review · إعداد المستودع ومراجعة قواعد التحويل](UDMSR.md)
+
+On first launch, the console checks the pinned UDMSR snapshot and downloads it if necessary. **Catalog → Pair mappings** shows advisory rules for the selected versions. Set `HS_UDMSR_OFFLINE=1` to disable fetching. The built-in connector policy always remains authoritative.
+
 The runtime reads [catalog.sqlite](../heterosync/reference/catalog.sqlite). It contains directory metadata, connector templates, version IDs, authentication modes and permitted routes. MySQL 8.0.43 has a separate version ID from 8.4. Neither a directory entry nor a template proves that a server is installed.
 
 The template account and database names are examples. For local pin mode, set `HS_LOCAL_PIN` to the independently verified SHA-256 of the DER leaf certificate and supply its PEM file at `runs/local/mysql-local.pem`. Otherwise select verified TLS. Use the original stream epoch for an existing checkpoint. A new profile is not a substitute for the original epoch.

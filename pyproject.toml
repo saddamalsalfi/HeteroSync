@@ -32,11 +32,11 @@ include-package-data = false
 version = {attr = "heterosync.__version__"}
 
 [tool.setuptools.packages.find]
-include = ["heterosync", "heterosync.desk"]
+include = ["heterosync", "heterosync.desk", "heterosync.knowledge"]
 namespaces = false
 
 [tool.setuptools.package-data]
 heterosync = ["cases.json", "matrix.html", "reference/README.md", "reference/connectors.json",
-              "reference/words.json", "reference/encodings.json", "reference/catalog.sqlite",
+              "reference/words.json", "reference/encodings.json", "reference/catalog.sqlite", "reference/udmsr.json",
               "sql/*.sql", "sql/discovery/*.sql", "sql/replication/*.sql"]
 "heterosync.desk" = ["web/app.css", "web/app.js", "web/index.html", "web/mark.svg"]

@@ -1,0 +1,11 @@
+{
+  "version": "1.0.1",
+  "doi": "10.5281/zenodo.25432581",
+  "schema": 1,
+  "revision": "1.0",
+  "bytes": 19058688,
+  "sha256": "824e4baabfc1e79a2d5fac70bb1a6382c5e43854b5aae534c9c82f75bc46360f",
+  "github_zip_sha256": "1e060b7bb47a79dc3f06a3e31eb7458e905bca55cef593ce6480b7bfdec737f2",
+  "zenodo_zip_sha256": "0c26610f258c6d3af6a1eb9c26c271db99e17a1c630d6774b8096fef5fc3c8e4",
+  "counts": {"engines": 1238, "features": 36220, "mappings": 9293}
+}

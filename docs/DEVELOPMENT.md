@@ -35,6 +35,8 @@ The console keeps saved profiles in its existing per-user store. Do not copy an 
 
 ## Components
 
+- [Knowledge provider](../heterosync/knowledge) verifies the [UDMSR snapshot](UDMSR.md) and resolves exact version scopes. Keep the signedness checks, negative tests and private-store boundaries intact. Use `HS_UDMSR_OFFLINE=1` to run without downloads.
+
 - [metadata](../heterosync/metadata.py) persists discovery snapshots. [MICA](../heterosync/mica.py) compares approved snapshots and [plan](../heterosync/plan.py) records decisions and resume guards.
 - [engine](../heterosync/engine.py) checks transaction boundaries and applies changes. The [SQLite transport](../heterosync/local.py) and [CDC reader](../heterosync/cdc.py) feed that engine.
 - The [console controller](../heterosync/desk/control.py) binds an inspection to a job. An adapter must be registered in both the catalog and the implementation. Directory entries are not executable routes.

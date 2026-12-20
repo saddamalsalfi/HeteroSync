@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class RepositoryTests(unittest.TestCase):
     def test_private_workspace_cannot_overwrite_or_change_seed(self):
         with tempfile.TemporaryDirectory() as work:
-            env = {**os.environ, "PYTHONPATH": str(ROOT), "PYTHONUTF8": "1"}
+            env = {**os.environ, "PYTHONPATH": str(ROOT), "PYTHONUTF8": "1", "HS_UDMSR_OFFLINE": "1"}
 
             def run(*args):
                 return subprocess.run([sys.executable, "-B", "-m", "heterosync", *args],

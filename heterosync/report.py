@@ -50,7 +50,7 @@ def publish(folder):
         db.execute('CREATE TABLE runtime(meta TEXT)')
         db.execute('INSERT INTO runtime VALUES(?)',(json.dumps({k:v for k,v in report.items() if k!='records'}),))
     tmp.replace(path)
-    template=(HERE/'matrix.html').read_text('utf8')
+    template=(HERE/'matrix.html').read_text('utf8').replace('__RELEASE__',escape(report['release']))
     payload=json.dumps(dict(rows=matrix,env={k:v for k,v in report.items() if k!='records'}),
                        ensure_ascii=False).replace('<','\\u003c')
     # Preserve all 25 visible rows in previews where scripts are disabled.

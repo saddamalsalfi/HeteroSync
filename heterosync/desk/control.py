@@ -14,6 +14,7 @@ import uuid
 from .. import live_desk as backend
 from . import catalog
 from ..engine import Stop, require
+from ..knowledge import provider, store
 
 
 def now():
@@ -237,6 +238,17 @@ class Controller:
                         **self.status())
         if path=='status':
             return self.status()
+        if path=='reference-rules':
+            meta = catalog.read()
+            for key in ('src', 'dst'):
+                catalog.connector(meta, data.get(key))
+            return provider.rules(data['src'], data['dst'])
+        if path=='reference-update':
+            try:
+                store.ensure(refresh=True)
+            except store.ERRORS as exc:
+                raise Stop('REFERENCE_UPDATE') from exc
+            return catalog.read(directory=True)
         if path in ('save','remove'):
             return self.edit(data,path=='remove')
         if path=='stop':

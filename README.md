@@ -12,6 +12,7 @@
 <p align="center">
   <a href="#try-it-offline">Quick start</a> ·
   <a href="docs/console.md">Console</a> ·
+  <a href="docs/UDMSR.md">UDMSR integration</a> ·
   <a href="#reproduce-the-lab">Research lab</a> ·
   <a href="docs/DEVELOPMENT.md">Development</a> ·
   <a href="CITATION.cff">Cite</a>
@@ -29,7 +30,7 @@ Both transports copy **`hs_parent` and `hs_child` together**. The source owns th
 
 ## Try it offline
 
-Use CPython 3.12. The demo requires neither database servers nor third-party packages. From the repository root:
+Use CPython 3.12. The demo requires neither database servers nor third-party packages. Set `HS_UDMSR_OFFLINE=1` for a strictly offline console. From the repository root:
 
 ```sh
 python -m heterosync info
@@ -44,6 +45,19 @@ In the console choose **SQLite 3** on both sides. Browse to `tutorial/source.sql
 [![HeteroSync connection settings with independent source and target selectors](docs/assets/console-en.png)](docs/console.md)
 
 [Arabic console preview](docs/assets/console-ar.png) · [Multiple pairs, profiles and job controls](docs/console.md)
+
+## Verified metadata from UDMSR
+
+The first console launch or workspace initialization checks for [UDMSR 1.0.1](https://doi.org/10.5281/zenodo.25432581). If missing, it tries GitHub and then Zenodo, validates the archive and SQLite snapshot, and caches it under `runs/reference/`. A valid cache works offline. If neither source is available the built-in catalog remains usable.
+
+Select SQL Server 2022 and MySQL 8.4, open **Catalog → Pair mappings**, and search for `tinyint`. Review the signed and unsigned targets separately. Rules describe risks, conditions, evidence and alternatives, not permission to write.
+
+```sh
+python -m heterosync reference status
+python -m heterosync reference rules 1 2 --type tinyint
+```
+
+[Offline installation, refresh and version selection](docs/UDMSR.md) · [Pinned manifest](heterosync/reference/udmsr.json)
 
 ## Inspect before replicating
 
