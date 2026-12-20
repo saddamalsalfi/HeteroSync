@@ -21,7 +21,7 @@ class Tokens:
         need(text and len(text) <= 32768)
         # Replace single-line comments with whitespace, never merge tokens.
         text = re.sub(r'--[^\r\n]*', ' ', text)
-        tokens = re.findall(r'\s+|\[[A-Za-z_]\w*\]|@?[A-Za-z_]\w*|<=|\d+|.', text, re.ASCII)
+        tokens = re.findall(r'\s+|\[[A-Za-z_]\w*\]|@?[A-Za-z_]\w*|<=|>=|\d+|.', text, re.ASCII)
         self.seq = iter(t for t in tokens if not t.isspace())
         self.token = next(self.seq, '')
 
@@ -236,12 +236,17 @@ def inspect(src, tables, computed, edges):
     names = {obj:(schema,name) for _,_,obj,kind,schema,name in edges if kind in ('FN','V')}
     used = set(roots.values())
     ids = {i for i,n in names.items() if n in used}
-    ids.update({obj for oid,_,obj,kind,_,_ in edges if oid in ids and kind == 'V'})
+    # Include bounded nested view dependencies needed to validate grouped reads.
+    for _ in range(6):
+        more = {obj for oid,_,obj,kind,_,_ in edges if oid in ids and kind == 'V'}-ids
+        if not more:
+            break
+        ids.update(more)
     deps = {}
     for oid,_,_,_,schema,name in edges:
         if oid in ids:
             deps.setdefault(names[oid],set()).add((schema,name))
-    modules, outputs = {}, {}
+    modules, outputs, types = {}, {}, {}
     with closing(src.cursor()) as c:
         wanted = sorted(ids)
         for start in range(0,len(wanted),256):
@@ -253,10 +258,12 @@ def inspect(src, tables, computed, edges):
                 WHERE m.object_id IN ("""+params+""") AND m.execute_as_principal_id IS NULL
                   AND m.uses_ansi_nulls=1 AND DATALENGTH(m.definition)<=65536""",*chunk):
                 modules[names[obj]] = kind,text
-            for obj,name in c.execute("""
-                SELECT c.object_id,c.name FROM sys.columns c JOIN sys.views v ON v.object_id=c.object_id
+            for obj,name,typ in c.execute("""
+                SELECT c.object_id,c.name,TYPE_NAME(c.user_type_id)
+                FROM sys.columns c JOIN sys.views v ON v.object_id=c.object_id
                 WHERE c.object_id IN ("""+params+") ORDER BY c.object_id,c.column_id",*chunk):
                 outputs.setdefault(names[obj],[]).append(name)
+                types.setdefault(names[obj],{})[name] = typ
     catalog = {(t['schema'],t['name']):t for t in tables.values()}
     for oid,cid,col,stored,expr in computed:
         if stored or (oid,cid) not in roots or tables[oid]['evaluation']['unknown']:
@@ -276,6 +283,8 @@ def inspect(src, tables, computed, edges):
         keys = [spec['group'],spec['key']]
         if not any([c[0] for c in i['columns'][:2]] == keys for i in t['indexes']):
             info['suggestIndex'] = keys
+    from . import group_projection
+    group_projection.inspect(tables,computed,roots,catalog,modules,deps,outputs,types)
 
 
 def statement(t, sample=None, ordered=False):
@@ -322,12 +331,21 @@ def statement(t, sample=None, ordered=False):
     return sql
 
 
-def probe(src,t,stop):
+def probe(src,t,stop,grouped=False):
     """Validate native vs. projected values at deterministic, spread-out actual keys."""
-    key = ms(t['evaluation']['window']['key'])
+    from . import group_projection
+    render = group_projection.statement if grouped else statement
+    spec = t['evaluation']['group' if grouped else 'window']
+    width = len(t['evaluation']['aggregates' if grouped else 'balances'])
+    key = ms(spec['key'])
     name = ms(t['schema'])+'.'+ms(t['name'])
     check(stop)
     with closing(src.cursor()) as c:
+        guard = group_projection.precision_guard(t) if grouped else None
+        if guard:
+            if c.execute(guard).fetchone()[0]!=0:
+                return 0
+            check(stop)
         keys = [r[0] for r in c.execute(
             'SELECT k FROM (SELECT '+key+' k,ROW_NUMBER() OVER(ORDER BY '+key+') rn,'
             'COUNT_BIG(*) OVER() n FROM '+name+') s WHERE rn IN (1,2,n/8+1,n/4+1,n/2+1,3*n/4+1,7*n/8+1,n-1,n)')]
@@ -335,9 +353,10 @@ def probe(src,t,stop):
             return 0
         check(stop)
         seen = set()
-        for row in c.execute(statement(t,keys),*keys):
+        for row in c.execute(render(t,keys),*keys):
             check(stop)
-            if row[0] in seen or any(a != b for a,b in zip(row[1::2],row[2::2],strict=True)):
+            if len(row)!=1+2*width or row[0] in seen or any(
+                    a != b for a,b in zip(row[1::2],row[2::2],strict=True)):
                 return 0
             seen.add(row[0])
         return len(keys) if seen == set(keys) else 0

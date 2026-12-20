@@ -295,7 +295,7 @@ class Controller:
                 job.pop('stopping',None)
                 clear_check()
                 self.rate = None
-                for field in ('candidateFunctions','observedFunctions','windowColumns','workingTables'):
+                for field in ('candidateFunctions','observedFunctions','windowColumns','groupColumns','workingTables'):
                     job.pop(field,None)
                 job.pop('workStarted',None)
                 job.update(status=status,ended=now(),phase='ended',ms=round((time.monotonic()-start)*1000))

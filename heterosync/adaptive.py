@@ -8,9 +8,10 @@ from time import monotonic
 def weight(t):
     info = t.get('evaluation',{})
     cost = info.get('weight',1)
-    if t.get('useWindow'):
-        # One ordered pass, plus any remaining scalar functions.
-        cost = 2 + 3*max(0,len(info['runtime'])-len(info['balances']))
+    if t.get('useWindow') or t.get('useGroup'):
+        # One set-based pass, plus any remaining scalar functions.
+        optimized = info['aggregates' if t.get('useGroup') else 'balances']
+        cost = 2 + 3*max(0,len(info['runtime'])-len(optimized))
     return cost
 
 
@@ -49,12 +50,15 @@ class WorkQueue:
 
 def labels(tables):
     from .computed import functions
-    candidates, columns = set(),set()
+    candidates, columns, grouped = set(),set(),set()
     for t in tables:
         candidates.update(functions(t))
         if t.get('useWindow'):
             columns.update(t['evaluation']['balances'])
-    return dict(candidateFunctions=sorted(candidates)[:16],windowColumns=sorted(columns)[:16])
+        if t.get('useGroup'):
+            grouped.update(t['evaluation']['aggregates'])
+    return dict(candidateFunctions=sorted(candidates)[:16],windowColumns=sorted(columns)[:16],
+                groupColumns=sorted(grouped)[:16])
 
 
 class WorkerObserver:

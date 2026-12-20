@@ -157,7 +157,7 @@ function actionText(a){
   return ({once:t('مزامنة الآن','Sync now'),follow:t('مزامنة مستمرة','Continuous sync'),compare:t('مقارنة البيانات','Compare data'),bootstrap:t('النسخة الأولية','Initial snapshot')})[a];
 }
 function phaseText(job){
-  if(job.phase==='probe')return t('مطابقة عيّنة الحساب الجماعي مع الدوال الأصلية','Checking window results against native functions');
+  if(job.phase==='probe')return t('مطابقة عيّنة الحساب الجماعي مع الدوال الأصلية','Checking optimized values against native functions');
   if(job.phase==='recover')return t('فحص بنية الجداول المرحلية وصفوفها','Checking staged definitions and rows');
   if(job.phase==='repair')return t('إضافة الصفوف الناقصة فقط','Inserting missing rows only');
   if(job.phase==='publish')return t('نشر الجداول بعد التحقق','Publishing verified tables');
@@ -445,8 +445,8 @@ function renderSettings(cfg,secret={}){
     '<small>'+t('لكل عامل اتصال مستقل بكل طرف. تُقسّم الجداول الكبيرة ذات المفتاح الصحيح المفرد تلقائيًا. حد الدفعة الفعلي 1,000 صف كحد أقصى.','Each worker has its own connection to each server. Large single-integer-key tables split automatically. Maximum 1,000 rows per batch.')+'</small></div>'+
     '<div id="computedOptions" class="wide">'+
     label(t('حساب الأعمدة أثناء النقل','Computed columns during transfer'),
-      combo('projectionMode',{adaptive:t('تلقائي · حساب جماعي بعد مطابقة عيّنة','Adaptive · window after sample match'),native:t('الدوال الأصلية فقط','Native functions only')}))+
-    '<small>'+t('نستخدم الحساب الجماعي فقط للأرصدة التراكمية المتوافقة. فحص العيّنة لا يغني عن إعادة قراءة المصدر للتحقق الكامل.','Only compatible running balances qualify. Sampling is not a full native comparison.')+'</small>'+
+      combo('projectionMode',{adaptive:t('تلقائي · حساب جماعي بعد مطابقة عيّنة','Adaptive · optimize after sample match'),native:t('الدوال الأصلية فقط','Native functions only')}))+
+    '<small>'+t('ندعم الأرصدة التراكمية والتجميع المسبق للمتوسطات والأعداد الشرطية المتوافقة. فحص العيّنة لا يغني عن إعادة قراءة المصدر للتحقق الكامل.','Supports compatible running balances, averages and conditional counts. Sampling is not a full native comparison.')+'</small>'+
     label(t('التحقق من القيم المحسوبة','Computed value verification'),
       combo('computedMode',{snapshot:t('بصمة القيم المقروءة','Captured values'),fresh:t('إعادة قراءة المصدر','Fresh source read')}))+
     '<small>'+t('بصمة القيم تقارن الوجهة بما قرأناه من المصدر أثناء النقل دون إعادة الحساب. اختر إعادة القراءة للتحقق من المصدر مرة أخرى. المقارنة المستقلة تقرأ الطرفين دائمًا.','Captured values check the destination against the source read during transfer. Fresh read evaluates the source again. Standalone comparison always rereads both sides.')+'</small></div>'+
@@ -692,7 +692,8 @@ function jobInfo(job){
   if(job.ms!=null)info.push([t('المدة','Duration'),num(job.ms)+' ms']);
   if(job.snapshot!=null)info.push([t('صفوف اللقطة','Snapshot rows'),num(job.snapshot)]);
   if(job.deferredEmpty!=null)info.push([t('جداول مرحلية فارغة أُحيلت للنقل','Empty stages sent to copy'),num(job.deferredEmpty)]);
-  if(job.windowTables!=null)info.push([t('جداول الحساب الجماعي','Window tables'),num(job.windowTables)],
+  if(job.windowTables!=null||job.groupTables!=null)info.push([t('جداول الأرصدة التراكمية','Window tables'),num(job.windowTables||0)],
+    [t('جداول التجميع المسبق','Pre-aggregated tables'),num(job.groupTables||0)],
     [t('صفوف العيّنة المطابقة','Matched sample rows'),num(job.probeRows)],
     [t('جداول عادت للحساب الأصلي','Native fallbacks'),num(job.nativeFallbacks)]);
   if(job.snapshotChecks)info.push([t('جداول تحقّقنا منها ببصمة المصدر','Tables verified against captured values'),num(job.snapshotChecks)]);
@@ -744,6 +745,10 @@ function schemaDetails(x,info){
        (e.costs?.length?'<p>'+t('متوسط الاستدعاء في ذاكرة SQL Server، وليس لهذه العملية وحدها:','SQL Server cache averages per call, not specific to this job:')+'</p>'+
           e.costs.map(c=>'<p>'+bid(c.name)+' · '+num(c.cpuUs)+t(' ميكروثانية CPU · ',' µs CPU · ')+num(c.reads)+t(' قراءة منطقية',' logical reads')+'</p>').join(''):'')+
        (e.balances?'<p>'+t('أرصدة مؤهلة لفحص العيّنة: ','Window candidates: ')+bid(Object.keys(e.balances).join(', '))+'</p>':'')+
+       (e.aggregates?'<p>'+t('التجميع المسبق حسب المفتاح: ','Pre-aggregation by key: ')+bid(e.group.view.join('.')+' · '+e.group.group)+'</p>'+
+          Object.entries(e.aggregates).map(([name,m])=>'<p>'+bid(name)+' · '+
+            (m.op==='average'?t('متوسط القيم الموجبة','Average of positive values'):t('عدد القيم المطابقة','Conditional count'))+
+            ' '+bid(e.group.score+(m.op==='average'?' > 0':(m.op==='atLeast'?' >= ':' < ')+m.threshold))+'</p>').join(''):'')+
        (e.suggestIndex?'<p>'+t('فهرس مقترح للمراجعة فقط في المصدر: ','Suggested source index for review only: ')+
           bid(x.schema+'.'+x.name+' ('+e.suggestIndex.join(', ')+')')+' · '+t('لا يتم إنشاؤه تلقائيًا.','Never applied automatically.')+'</p>':'')+
        (e.unknown?t('قد توجد تبعيات إضافية غير ظاهرة.','Some dependencies could not be resolved.'):'')+'</section>':'')+
@@ -767,8 +772,8 @@ function schemaStart(action,rows){
   confirmDialog(actionText(action),
     '<p>'+bid(runConfig.src.host+' / '+info.source+' → '+runConfig.dst.host+' / '+target)+'</p><p>'+explanation+'</p>'+
     (defaults.workers!=null?'<p>'+t('حد العمّال: ','Worker limit: ')+num(action==='once'?1:runConfig.workers)+' · '+t('حد الدفعة: ','Batch limit: ')+num(Math.min(runConfig.cap,1000))+'</p>':'')+
-    (writing&&runConfig.projectionMode==='adaptive'&&rows.some(x=>x.evaluation?.balances)?
-      '<p class="calcInfo">'+t('سنقارن عيّنة من الأرصدة بالدوال الأصلية قبل النسخ. عند اختلاف النتائج نستخدم الحساب الأصلي للجدول كله.','Before copying, we compare sampled balances against native functions. A mismatch keeps the entire table on native evaluation.')+'</p>':'')+
+    (writing&&runConfig.projectionMode==='adaptive'&&rows.some(x=>x.evaluation?.balances||x.evaluation?.aggregates)?
+      '<p class="calcInfo">'+t('سنقارن عيّنة من الحسابات المحسّنة بالدوال الأصلية قبل النسخ. عند اختلاف النتائج نستخدم الحساب الأصلي للجدول كله.','Before copying, we compare sampled results against native functions. A mismatch keeps the entire table on native evaluation.')+'</p>':'')+
     (writing&&rows.some(x=>x.evaluation?.runtime.length)?'<p class="calcInfo">'+(runConfig.computedMode==='snapshot'?
       t('تُفحص قيم الوجهة مقابل بصمة القيم وقت القراءة، لا مقابل تغييرات لاحقة.','Destination values are checked against source values at read time, not later changes.'):
       t('سيُعاد حساب القيم عند التحقق النهائي.','Computed values will be read again at final verification.'))+'</p>':'')+
@@ -856,6 +861,7 @@ function renderSchema(el,info){
       (stagedIds.has(x.id)?'<br><small>'+t('مرحلي · لم يُفحص','Staged · Not verified')+'</small>':'')+
       (x.evaluation?.runtime.length?'<br><small class="calcTag">'+t('محسوب عند القراءة','Computed on read')+' · '+num(x.evaluation.runtime.length)+'</small>':'')+
       (x.evaluation?.costs?.[0]?.cpuUs>=1000?'<br><small>'+t('أعلى كلفة مسجّلة: ','Highest cached cost: ')+bid(x.evaluation.costs[0].name)+'</small>':'')+
+      (x.evaluation?.aggregates?'<br><small class="calcTag">'+t('مرشح للتجميع المسبق','Pre-aggregation candidate')+' · '+num(Object.keys(x.evaluation.aggregates).length)+'</small>':'')+
       (x.evaluation?.balances?'<br><small class="calcTag">'+t('مرشح للحساب الجماعي','Window candidate')+'</small>':'')+
       (info.diff.changed?.includes(x.id)?'<br><small>'+t('اختلاف في المخطط','Schema drift')+'</small>':'')+'</td><td>'+bid(x.target)+'</td>'+
       '<td>'+num(x.rows)+'</td><td>'+(x.pk.length?bid(x.pk.join(', ')):t('لقطة','Snapshot'))+'</td><td>'+num(x.fks.length)+'</td>'+
@@ -892,6 +898,7 @@ function projectionInfo(j){
   const observed=j.observedFunctions?.length;
   const list=observed?j.observedFunctions:j.candidateFunctions;
   return (j.windowColumns?.length?'<p>'+t('حساب جماعي بعد مطابقة العيّنة: ','Window after sample match: ')+bid(j.windowColumns.join(', '))+'</p>':'')+
+    (j.groupColumns?.length?'<p>'+t('تجميع مسبق بعد مطابقة العيّنة: ','Pre-aggregation after sample match: ')+bid(j.groupColumns.join(', '))+'</p>':'')+
     (list?.length?'<p>'+(observed?t('دوال رُصدت في جلسات العمل: ','Observed in worker sessions: '):
       t('دوال محتملة حسب التعريف: ','Possible functions from metadata: '))+bid(list.join(', '))+'</p>':'')+
     (j.nativeFallbacks?'<p>'+t('جداول استمرت بالحساب الأصلي بعد فحص العيّنة: ','Tables kept on native evaluation after probing: ')+num(j.nativeFallbacks)+'</p>':'');

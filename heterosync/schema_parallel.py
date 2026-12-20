@@ -54,7 +54,7 @@ class Part:
 
 def divide(src,t,workers):
     key = integer_key(t)
-    if t.get('useWindow'):
+    if t.get('useWindow') or t.get('useGroup'):
         return [Part(t)]
     weighted = min(8,max(1,adaptive.weight(t)//4))
     threshold = 4096//weighted if t.get('evaluation',{}).get('runtime') else PART_ROWS
@@ -237,5 +237,5 @@ def dispatch(tasks,workers,session,stop,progress,names,cap,local,receive,prepare
                 for job in live:
                     job.cancel()
     finally:
-        progress(workingTables=[],candidateFunctions=[],windowColumns=[],observedFunctions=[])
+        progress(workingTables=[],candidateFunctions=[],windowColumns=[],groupColumns=[],observedFunctions=[])
         progress(activeWorkers=0)

@@ -7,7 +7,7 @@ import sqlite3
 import uuid
 
 from .engine import Stop, require
-from . import adaptive, computed, stage_review, window_projection
+from . import adaptive, computed, group_projection, stage_review, window_projection
 from .knowledge import provider
 from .schema_parallel import (Cancelled, Part, check, dispatch, divide, integer_key, schedule)
 from .schema_plan import (MARKER, PREFIX, compile_plan, constraints, create_sql, digest,
@@ -126,12 +126,13 @@ def batches(cur, cap, stop):
 
 
 def source_rows(src, t, cap, stop, part=None, key=None):
-    if t.get('useWindow'):
-        # A partition boundary must never reset the running total.
+    if t.get('useWindow') or t.get('useGroup'):
+        # Do not reset a running total or repeat a full aggregation per range.
+        render = group_projection.statement if t.get('useGroup') else window_projection.statement
         require(not part or (part.low is None and part.high is None),'SCHEMA_PARITY')
         check(stop)
         with closing(src.cursor()) as c:
-            c.execute(window_projection.statement(t,ordered=bool(key)))
+            c.execute(render(t,ordered=bool(key)))
             yield from batches(c,cap,stop)
         return
     fields = ','.join(projection(c) for c in t['columns'])
@@ -308,10 +309,10 @@ def parity(src,dst,tables,names,cap,stop,progress,strict,pool=None,evidence=None
     # Fresh verification must remain an independent read of the original UDFs.
     reads = []
     for part in tasks:
-        if part.expected is None and part.table.get('useWindow'):
+        if part.expected is None and (part.table.get('useWindow') or part.table.get('useGroup')):
             check(stop)
             require(part.low is None and part.high is None,'SCHEMA_PARITY')
-            reads.extend(divide(src,dict(part.table,useWindow=False),workers))
+            reads.extend(divide(src,dict(part.table,useWindow=False,useGroup=False),workers))
         else:
             reads.append(part)
     tasks = reads
@@ -486,7 +487,7 @@ def managed(src,dst,c,tables,action,cap,stop,progress):
     try:
         events = 0
         if refresh:
-            progress(phase='applying',workingTables=[],candidateFunctions=[],windowColumns=[])
+            progress(phase='applying',workingTables=[],candidateFunctions=[],windowColumns=[],groupColumns=[])
             for remove in (True,False):
                 for t in reversed(keyed) if remove else keyed:
                     check(stop)

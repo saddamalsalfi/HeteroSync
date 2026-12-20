@@ -158,5 +158,5 @@ def recover(src,dst,c,tables,names,objects,cap,stop,progress,evidence=None):
         except BaseException:
             dst.rollback()
             raise
-    progress(workingTables=[],candidateFunctions=[],windowColumns=[])
+    progress(workingTables=[],candidateFunctions=[],windowColumns=[],groupColumns=[])
     return empty,sum(n for _,n in incomplete)

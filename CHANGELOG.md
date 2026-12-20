@@ -2,6 +2,8 @@
 
 ## Unreleased — adaptive computed-column transfers
 
+- Pre-aggregate compatible average and conditional count functions by key in a single grouped query. Check REAL precision and compare sampled results before transfer. Show the source view, eligible columns and pre-aggregation progress in English and Arabic.
+
 - Detect compatible running balances, compare sampled keys, and share SQL Server window sums. Keep native-only execution and independent fresh verification available.
 - Use catalog cost, optional cached SQL function counters and observed range times for scheduling. Show rolling throughput, phase estimates, functions and advisory indexes in English and Arabic.
 - Preserve target contracts, inspection approval, staged recovery and source read-only behavior.

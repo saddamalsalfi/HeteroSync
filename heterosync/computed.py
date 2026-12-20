@@ -112,17 +112,19 @@ def cost_hints(src,tables):
 
 def activate(src,tables,stop,progress):
     """Only after authorization and plan revalidation. Never write during this check."""
-    accepted = rejected = samples = 0
+    accepted = grouped = rejected = samples = 0
     for t in tables:
         e = t.get('evaluation',{})
-        if not e.get('balances'):
+        t.pop('useWindow',None)
+        t.pop('useGroup',None)
+        group = bool(e.get('aggregates'))
+        if not (group or e.get('balances')):
             continue
         check(stop)
-        t.pop('useWindow',None)
         progress(phase='probe',workingTables=[t['schema']+'.'+t['name']],
-                 candidateFunctions=functions(t),windowColumns=[])
+                 candidateFunctions=functions(t),windowColumns=[],groupColumns=[])
         try:
-            n = window_projection.probe(src,t,stop)
+            n = window_projection.probe(src,t,stop,grouped=group)
         except Exception as exc:
             # Driver errors in this optional SELECT may indicate missing SELECT
             # permissions on a dependency. Do not suppress cancellation or bugs.
@@ -132,19 +134,22 @@ def activate(src,tables,stop,progress):
             n = 0
         check(stop)
         if n:
-            t['useWindow'] = True
-            accepted += 1
+            t['useGroup' if group else 'useWindow'] = True
+            grouped += int(group)
+            accepted += int(not group)
             samples += n
         else:
             rejected += 1
-        progress(windowTables=accepted,nativeFallbacks=rejected,probeRows=samples)
-    if accepted or rejected:
-        progress(workingTables=[],candidateFunctions=[],windowColumns=[])
+        progress(windowTables=accepted,groupTables=grouped,nativeFallbacks=rejected,probeRows=samples)
+    if accepted or grouped or rejected:
+        progress(workingTables=[],candidateFunctions=[],windowColumns=[],groupColumns=[])
 
 
 def functions(t):
     e = t.get('evaluation',{})
     projected = e.get('balances',{}) if t.get('useWindow') else {}
+    if t.get('useGroup'):
+        projected = e['aggregates']
     return sorted({f for col,items in e.get('functions',{}).items()
                    if col not in projected for f in items})
 
