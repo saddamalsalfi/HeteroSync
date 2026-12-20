@@ -3,6 +3,7 @@ message: "Please cite the software version and the exact commit used for your ex
 title: "HeteroSync: One-way database replication and compatibility research"
 type: software
 version: "0.6.0"
+doi: "10.5281/zenodo.25433615"
 date-released: "2026-12-20"
 url: "https://github.com/saddamalsalfi/HeteroSync/releases/tag/v0.6.0"
 license: MIT

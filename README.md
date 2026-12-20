@@ -5,6 +5,7 @@
 <p align="center"><strong>Inspect the schema. Replay the changes. Verify the replica.</strong></p>
 <p align="center">
   <a href="https://github.com/saddamalsalfi/HeteroSync/actions/workflows/verify.yml"><img src="https://github.com/saddamalsalfi/HeteroSync/actions/workflows/verify.yml/badge.svg" alt="Verify HeteroSync"></a>
+  <a href="https://doi.org/10.5281/zenodo.25433615"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25433615.svg" alt="HeteroSync 0.6.0 DOI: 10.5281/zenodo.25433615"></a>
   · <a href="pyproject.toml">Python 3.12+</a>
   · <a href="LICENSE">MIT</a>
   · <a href="docs/guide.ar.md">الدليل العربي</a>
@@ -99,6 +100,10 @@ The [25 cases](heterosync/cases.json) comprise 16 SQLite experiments, four simul
 | [docs/](docs) · [examples/](examples) · [tests/](tests) | Operation, reproducible examples and regression checks |
 
 ## Research and contribution
+
+> Al-Slfi, S. (2026). *HeteroSync: One-way database replication and compatibility research* (v0.6.0) [Software]. Zenodo. [https://doi.org/10.5281/zenodo.25433615](https://doi.org/10.5281/zenodo.25433615)
+
+Use the version DOI above for [this release](https://github.com/saddamalsalfi/HeteroSync/releases/tag/v0.6.0). The [concept DOI](https://doi.org/10.5281/zenodo.25433614) identifies HeteroSync across versions. Cite the UDMSR snapshot separately if you used it.
 
 Created by [Saddam Al-Slfi](AUTHORS.md). Use [CITATION.cff](CITATION.cff) and record the commit, software version, catalog revision and test environment. [UDMSR](https://github.com/saddamalsalfi/UDMSR) is the separate metadata research repository. Its [archived release](https://doi.org/10.5281/zenodo.25432581) is **not** a DOI for HeteroSync or a replacement for its runtime catalog.
 
