@@ -118,6 +118,13 @@ class Controller:
                 raise Stop(f'PAIR_{i}_'+error_code(exc)) from exc
             plans.append(dict(row,source=pair['src']['db'],target=pair['dst']['db']))
         info=dict(plans[0],adapter=adapter)
+        if any(p.get('mode')=='schema' for p in plans):
+            require(len(plans)==1, 'SCHEMA_SINGLE')
+            info['adapter']='schema'
+            if info.get('state')=='staged':
+                approved=backend.schema_sync.stage_review.previous_job(self.status()['history'],info)
+                info['knownStage']=plans[0]['knownStage']=bool(approved)
+                info['selected']=plans[0]['selected']=approved
         if len(plans)>1:
             require(len({r['plan'] for r in plans})==len(plans),'DUPLICATE_DB')
             require(len({bool(r['position']) for r in plans})==1,'MIXED_STATE')
@@ -135,7 +142,7 @@ class Controller:
         with self.lock:
             require(self.active is None, 'BUSY')
             action = data.get('action')
-            require(action in ('once','follow','compare','bootstrap'), 'INPUT')
+            require(action in ('once','follow','compare','bootstrap','resume'), 'INPUT')
             if action in ('bootstrap','compare'):
                 require(data.get('paused') is True,'FREEZE')
             require(self.ticket is not None and self.ticket[:3]==(data.get('ticket'),cfg,data.get('plan'))
@@ -143,7 +150,12 @@ class Controller:
             meta=catalog.read()
             adapter=backend.route(cfg)
             plans=self.ticket[4]
-            if action=='bootstrap':
+            selection=None
+            require(action!='resume' or plans[0].get('mode')=='schema','INPUT')
+            if plans[0].get('mode')=='schema':
+                selection=backend.schema_sync.authorize(plans[0],data)
+                adapter='schema'
+            elif action=='bootstrap':
                 require(adapter=='cdc' and all(p.get('position') is None for p in plans),'TARGET_NOT_EMPTY')
             else:
                 require(all(p.get('position',True) for p in plans),'NEED_BOOTSTRAP')
@@ -157,21 +169,46 @@ class Controller:
                 job['items']=[dict(source=p['source'],target=p['target'],plan=p['plan'],
                                    position=p['position'],events=0,commits=0,batches=0,
                                    cycles=0,status='queued') for p in plans]
+            if selection:
+                selected = set(selection)
+                estimate = sum(t.get('rows',0) for t in plans[0]['tables'] if t['id'] in selected)
+                job.update(total=len(selection),completed=0,cap=min(cfg['cap'],1000),
+                           computedMode='fresh' if action=='compare' else cfg.get('computedMode','fresh'),
+                           workers=cfg.get('workers',1) if action!='once' else 1,
+                           estimatedRows=estimate,activeWorkers=0,verified=0)
+                if action in ('bootstrap','resume'):
+                    job.update(approvedIds=sorted(selected),originalPlan=plans[0].get('emptyPlan',job['plan']))
+                if action=='resume':
+                    job['stagePrefix']=plans[0]['diff']['group']['prefix']
+                self.ticket=None
             self.store(job)
             self.active = job
             self.cancel.clear()
-            self.thread = threading.Thread(target=self.work, args=(job,cfg,secrets),daemon=False)
+            self.thread = threading.Thread(target=self.work, args=(job,cfg,secrets,selection),daemon=False)
             self.thread.start()
             return {'id':job['id']}
 
-    def work(self,job,cfg,secrets):
+    def work(self,job,cfg,secrets,selection=None):
         start = time.monotonic()
+        phase_start = start
         index=None
         def update(**changes):
+            nonlocal phase_start
             with self.lock:
                 item=job['items'][index] if index is not None else job
+                if selection and 'phase' in changes:
+                    phase_start = time.monotonic()
+                    job['rowRate'] = 0
+                    if changes['phase']!='recover':
+                        clear_check()
+                if 'checkTable' in changes:
+                    job['checkStarted']=now()
+                if 'workingTables' in changes and changes['workingTables']!=job.get('workingTables'):
+                    job['workStarted']=now()
                 for k,v in changes.items():
-                    if k in ('events','commits','batches','cycles','snapshot'):
+                    if k=='peakWorkers':
+                        item[k]=max(item.get(k,0),v)
+                    elif k in ('events','commits','batches','cycles','snapshot','verified'):
                         item[k]=item.get(k,0)+v
                         if item is not job and k!='cycles':
                             job[k]=job.get(k,0)+v
@@ -179,10 +216,22 @@ class Controller:
                         item[k]=v
                         if k=='phase':
                             job[k]=v
+                if selection and ('snapshot' in changes or 'verified' in changes):
+                    count = job['snapshot'] if 'snapshot' in changes else job['verified']
+                    elapsed = time.monotonic()-phase_start
+                    job['rowRate'] = round(count/elapsed) if elapsed>=0.1 else 0
                 job['updated'] = now()
+                if 'stagePrefix' in changes:
+                    self.store(job)
+        def clear_check():
+            # Table/column labels are transient, never written to the history.
+            for k in ('checkTable','checkEstimate','checkRows','checkComputed','checkStarted'):
+                job.pop(k,None)
         status = 'done'
         try:
-            if 'items' not in job:
+            if selection:
+                backend.execute_schema(cfg,secrets,job['plan'],selection,job['action'],self.cancel,update)
+            elif 'items' not in job:
                 backend.execute(cfg,secrets,job['plan'],job['action'],self.cancel,update)
             else:
                 action='once' if job['action']=='follow' else job['action']
@@ -208,7 +257,7 @@ class Controller:
                     first=job['items'][0]['parity']
                     update(parity={t:{k:sum(item['parity'][t][k] for item in job['items'])
                                       for k in first[t]} for t in first})
-            if self.cancel.is_set():
+            if self.cancel.is_set() and not job.get('published'):
                 status = 'stopped'
             elif any(row[k] for row in job.get('parity',{}).values() for k in ('extra','missing','different')):
                 status = 'different'
@@ -222,6 +271,9 @@ class Controller:
             secrets.clear()
             with self.lock:
                 job.pop('stopping',None)
+                clear_check()
+                job.pop('workingTables',None)
+                job.pop('workStarted',None)
                 job.update(status=status,ended=now(),phase='ended',ms=round((time.monotonic()-start)*1000))
                 if job['action']=='bootstrap' or status=='failed':
                     self.ticket=None

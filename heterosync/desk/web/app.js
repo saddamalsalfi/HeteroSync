@@ -52,6 +52,22 @@ function errorText(code){
   const pair=/^PAIR_(\d+)_(.+)$/.exec(code);
   if(pair)return t('الزوج ','Pair ')+pair[1]+': '+errorText(pair[2]);
   const map={
+    SCHEMA_SINGLE:t('اختر زوج قواعد واحدًا لمراجعة جداول المصدر.','Select a single database pair to review its source tables.'),
+    SCHEMA_EMPTY:t('لم يظهر أي جدول مستخدم في المصدر.','No user tables were visible on the source.'),
+    SCHEMA_VISIBILITY:t('يلزم إذن VIEW DEFINITION لقراءة المخطط الكامل.','VIEW DEFINITION is required to inspect the complete schema.'),
+    SCHEMA_BLOCKED:t('استبعد الجداول غير المدعومة أو راجع تحويلها.','Exclude unsupported tables or review their mappings.'),
+    SCHEMA_SELECTION:t('راجع تحديد الجداول وأعد الفحص.','Review the table selection and inspect again.'),
+    SCHEMA_DEPENDENCY:t('حدّد أيضًا الجداول المرجعية المطلوبة.','Include all referenced tables.'),
+    SCHEMA_STATE:t('حالة الوجهة لا تناسب هذه العملية. أعد الفحص.','Target state does not permit this action. Reinspect.'),
+    SCHEMA_APPROVAL:t('تحقّق من اسم الوجهة للموافقة.','Confirm the destination name.'),
+    SCHEMA_NO_KEY:t('المقارنة فقط متاحة لهذه اللقطة.','Only comparison is available for this snapshot.'),
+    SCHEMA_SESSION:t('أعد الفحص للتحقق من اتصالات المعالجة المتوازية.','Inspect again to validate parallel sessions.'),
+    STAGE_DEFINITION:t('بنية أحد الجداول المرحلية لا تطابق الخطة. توقف الاستئناف قبل إدراج الصفوف.','A staging definition differs. Resume stopped before inserting rows.'),
+    STAGE_CONFLICT:t('توجد صفوف زائدة أو قيم مختلفة. أُوقف الاستئناف لحماية الصفوف الموجودة.','Extra rows or conflicting values detected. Resume stopped to preserve existing rows.'),
+    SCHEMA_FK:t('تعذّر تطبيق علاقة مرجعية. راجع توافق المفاتيح والصفوف المرتبطة.','Foreign key validation failed. Review key compatibility and related rows.'),
+    SCHEMA_VALUE:t('راجع أحجام الأعمدة والمفاتيح والقيم الفريدة وتحويل الأنواع.','Review sizes, unique keys and type conversion.'),
+    SCHEMA_PARITY:t('لم تتطابق الصفوف بعد التحويل. أُوقِف التنفيذ.','Row verification failed after conversion. Execution stopped.'),
+    SCHEMA_SNAPSHOT:t('اختلف جدول بلا مفتاح. قارِن الصفوف واستخدم وجهة جديدة للقطة جديدة.','A keyless table differs. Compare and use a fresh destination for a new snapshot.'),
     CATALOG_INVALID:t('تحقق من سلامة كتالوج heterosync/reference/catalog.sqlite وتعريفات الاتصال.','Check heterosync/reference/catalog.sqlite and its connector definitions.'),
     REFERENCE_UPDATE:t('تعذّر تحديث UDMSR. تحقّق من الاتصال ووضع العمل دون إنترنت. احتُفظ بالنسخة السابقة.','UDMSR update failed. Check connectivity and offline mode. Existing files were kept.'),
     RESTART:t('أعد تشغيل Start-HeteroSync.cmd لتحميل إصدار الواجهة الجديد.','Restart Start-HeteroSync.cmd to load the new console.'),
@@ -72,7 +88,10 @@ function errorText(code){
     PASSWORD:t('أدخل كلمة المرور لإتمام الاتصال.','Enter the password to connect.'),
     DATABASE:t('قاعدة البيانات غير متاحة لهذا الحساب.','The database is unavailable for this account.'),
     PERMISSION:t('راجع صلاحيات الحساب وإعدادات CDC وحالة مهمة الالتقاط.','Check permissions, CDC configuration and the capture job.'),
-    PIN:t('شهادة MySQL لا تطابق الشهادة المحلية المثبتة.','MySQL certificate does not match the local pin.'),
+    PIN_MISSING:t('بصمة MySQL غير مضبوطة. افتح المشغّل المحلي أو اضبط HS_LOCAL_PIN ثم أعد تشغيل الواجهة.','No MySQL pin configured. Use the local launcher or set HS_LOCAL_PIN and restart the console.'),
+    PIN_FORMAT:t('تحقّق من صيغة بصمة MySQL. يجب أن تتكون من 64 رمزاً سداسياً عشرياً.','Check the MySQL pin. It must contain 64 hexadecimal characters.'),
+    PIN_CERT:t('تعذّرت قراءة شهادة MySQL. تحقّق من ملف runs/local/mysql-local.pem.','Cannot read the MySQL certificate. Check runs/local/mysql-local.pem.'),
+    PIN:t('شهادة MySQL لا تطابق البصمة الموثّقة. تحقّق من هوية الخادم قبل تغيير البصمة.','MySQL certificate does not match the trusted pin. Verify the server identity before changing the pin.'),
     CERT:t('تحقّق من شهادة TLS واسم الخادم.','Check the TLS certificate and host name.'),
     HOST:t('اسم المضيف غير صالح.','Invalid host name.'),
     LOCAL_ONLY:t('اختر TCP للاتصال بخادم SQL Server غير محلي.','Select TCP for a remote SQL Server.'),
@@ -134,9 +153,14 @@ function confirmDialog(title,body,label,run,{danger=false,freeze=false}={}){
   $('confirm').onclick=()=>{close();run();};
 }
 function actionText(a){
+  if(a==='resume')return t('فحص واستئناف','Verify & resume');
   return ({once:t('مزامنة الآن','Sync now'),follow:t('مزامنة مستمرة','Continuous sync'),compare:t('مقارنة البيانات','Compare data'),bootstrap:t('النسخة الأولية','Initial snapshot')})[a];
 }
 function phaseText(job){
+  if(job.phase==='recover')return t('فحص بنية الجداول المرحلية وصفوفها','Checking staged definitions and rows');
+  if(job.phase==='repair')return t('إضافة الصفوف الناقصة فقط','Inserting missing rows only');
+  if(job.phase==='publish')return t('نشر الجداول بعد التحقق','Publishing verified tables');
+  if(job.phase==='constraints'&&!job.stopping)return t('التحقق من العلاقات','Validating foreign keys');
   if(job.stopping)return t('إيقاف بعد الدفعة الحالية','Stopping after this batch');
   return ({opening:t('فتح الاتصالين','Opening both connections'),scan:t('قراءة سجل التغييرات','Reading CDC log'),waiting:t('بانتظار تغييرات جديدة','Waiting for changes'),applying:t('تطبيق التغييرات','Applying changes'),gate:t('انتظار علامة الالتزام','Waiting for commit marker'),copy:t('نقل النسخة الأولية','Copying snapshot'),compare:t('مقارنة الصفوف','Comparing rows')})[job.phase]||'';
 }
@@ -156,7 +180,7 @@ function endpoint(side){
   return {versionId:Number(val(side+'Version')),host:val(side+'Host').trim(),port:Number(val(side+'Port')),user:val(side+'User').trim(),db:val(side+'Db').trim(),mode:val(side+'Mode')};
 }
 function config(){
-  return {name:settings.name,src:endpoint('src'),dst:endpoint('dst'),epoch:val('epoch').trim(),scan:val('scan'),cap:Number(val('cap')),poll:Number(val('poll')),links:structuredClone(links)};
+  return {name:settings.name,src:endpoint('src'),dst:endpoint('dst'),epoch:val('epoch').trim(),scan:val('scan'),cap:Number(val('cap')),workers:Number(val('workers')),computedMode:val('computedMode'),poll:Number(val('poll')),links:structuredClone(links)};
 }
 function spec(id){return catalog.connectors.find(c=>c.id===Number(id));}
 function engine(side){return spec(val(side+'Version'));}
@@ -368,6 +392,8 @@ function renderMapping(){
       '<p class="muted small">'+t('طابق الأسماء في كل صف قبل التشغيل. يجري تنفيذ الأزواج بالتتابع مع نقطة استئناف مستقلة لكل وجهة.','Check the names on each row. Pairs run sequentially with independent checkpoints.')+'</p>':'')+
     (!path?'<div class="notice">'+esc(errorText('NO_ROUTE'))+'</div>':'');
   $('scan').closest('label').hidden=local;$('epoch').closest('label').hidden=local;
+  $('workerOptions').hidden=local||defaults.workers==null;
+  $('computedOptions').hidden=local||defaults.computedMode==null;
   $('advancedFields').querySelector('p').hidden=local;
   $('advanced').querySelector('summary small').textContent=local?t('سجل SQLite، حد الدفعة، فترة المتابعة','SQLite journal, batch limit and polling'):t('التقاط التغييرات، حجم الدفعة، فترة المتابعة','Change capture, batch limit and polling');
   $('inspect').disabled=!path;
@@ -411,12 +437,20 @@ function renderSettings(cfg,secret={}){
   links=structuredClone(cfg.links||[]);
   $('advanced').querySelector('summary').innerHTML=icon('tune')+t('إعدادات متقدمة','Advanced settings')+'<small>'+t('التقاط التغييرات، حجم الدفعة، فترة المتابعة','Change capture, batch limit and polling')+'</small>'+icon('down');
   $('advancedFields').innerHTML=label(t('التقاط التغييرات CDC','CDC capture'),combo('scan',{manual:t('مسح يدوي لكل دورة','Manual scan each cycle'),agent:'SQL Server Agent'}))+
-    label(t('حد الدفعة (صور السجل)','Batch limit (images)'),input('cap','number','min="1" max="100000"'))+
+    label(t('حد الدفعة','Batch limit'),input('cap','number','min="1" max="100000"'))+
     label(t('فترة المتابعة (ثانية)','Poll interval (seconds)'),input('poll','number','min="1" max="3600"'))+
+    '<div id="workerOptions" class="wide">'+label(t('عمّال النسخ والمقارنة','Copy & comparison workers'),
+      combo('workers',Object.fromEntries(Array.from({length:8},(_,i)=>[i+1,i?String(i+1):t('1 · تسلسلي','1 · Sequential')]))))+
+    '<small>'+t('لكل عامل اتصال مستقل بكل طرف. تُقسّم الجداول الكبيرة ذات المفتاح الصحيح المفرد تلقائيًا. حد الدفعة الفعلي 1,000 صف كحد أقصى.','Each worker has its own connection to each server. Large single-integer-key tables split automatically. Maximum 1,000 rows per batch.')+'</small></div>'+
+    '<div id="computedOptions" class="wide">'+label(t('التحقق من القيم المحسوبة','Computed value verification'),
+      combo('computedMode',{snapshot:t('بصمة القيم المقروءة','Captured values'),fresh:t('إعادة قراءة المصدر','Fresh source read')}))+
+    '<small>'+t('بصمة القيم تقارن الوجهة بما قرأناه من المصدر أثناء النقل دون إعادة الحساب. اختر إعادة القراءة للتحقق من المصدر مرة أخرى. المقارنة المستقلة تقرأ الطرفين دائمًا.','Captured values check the destination against the source read during transfer. Fresh read evaluates the source again. Standalone comparison always rereads both sides.')+'</small></div>'+
     label(t('معرّف تدفق المزامنة','Stream epoch'),input('epoch'),'wide')+
     '<p class="wide">'+t('احتفظ بمعرّف التدفق عند الاستئناف. يتطلب المسح اليدوي صلاحية تشغيل sys.sp_cdc_scan وتوقف مهمة الالتقاط التلقائي.','Keep the same epoch when resuming. Manual scanning requires sys.sp_cdc_scan permission and no active capture job.')+'</p>'+
     '<div id="caSection" class="wide" hidden>'+label(t('شهادة CA إضافية لـ MySQL (اختيارية، PEM)','Additional MySQL CA (optional PEM)'),'<input type="file" id="caFile" accept=".pem,.crt">')+'<small id="caHint"></small></div>';
   for(const id of ['epoch','scan','cap','poll'])$(id).value=cfg[id];
+  $('workers').value=cfg.workers??defaults.workers??1;
+  $('computedMode').value=cfg.computedMode??defaults.computedMode??'fresh';
   $('caHint').textContent=ca?t('شهادة محمّلة في الذاكرة','Certificate loaded in memory'):'';
   $('caFile').onchange=async()=>{
     invalidate('dst');ca='';$('caHint').textContent='';
@@ -622,9 +656,9 @@ $('language').onclick=()=>{
 };
 $('help').onclick=()=>modal(t('دليل المزامنة','Sync guide'),
   '<p>'+t('١. اختر إعداداً محفوظاً أو أنشئ إعداداً جديداً. حدّد المضيف وطريقة المصادقة ثم اجلب القواعد أو اكتب أسماءها.','1. Choose or create a profile. Select hosts and authentication, then browse databases or enter their names.')+'</p>'+
-  '<p>'+t('٢. اختر نوع المحرك وإصداره من الكتالوج. استخدم جلب القواعد لتحديد عدة قواعد ثم راجع كل زوج. يدعم النقل SQL Server 2022 إلى MySQL 8.4 أو 8.0.43، أو زوج SQLite مهيأ بسجل المشروع. يُنقل الجدولان hs_parent وhs_child معاً فقط.','2. Choose an engine and version from the catalog. Browse to select multiple databases and review each mapping. Sync routes: SQL Server 2022 to MySQL 8.4 or 8.0.43, or a prepared SQLite journal pair. Only hs_parent and hs_child are replicated.')+'</p>'+
-  '<p>'+t('٣. تتطلب القواعد الجديدة مخطط المشروع وCDC. راجع docs/live.ar.md وملفي heterosync/sql/replication/source.sql وheterosync/sql/replication/target.sql قبل تهيئة قواعد فارغة. لا تنشئ الواجهة جداول ولا تمسحها.','3. New databases must already have the project schema and CDC. Review docs/live.ar.md, heterosync/sql/replication/source.sql and heterosync/sql/replication/target.sql before preparing empty databases. This console never creates or drops tables.')+'</p>'+
-  '<p>'+t('٤. اختر فحص ومتابعة لمراجعة البصمة وحالة الجدولين. ابدأ بمزامنة واحدة أو متابعة مستمرة. عند إيقاف المتابعة تُستكمل الدفعة الحالية أولاً.','4. Inspect the schema and checkpoint before starting. Choose one cycle or continuous sync. Stopping finishes the current batch first.')+'</p>'+
+  '<p>'+t('٢. اختر إصدار المحرك وحدد زوجًا واحدًا لفحص جداول SQL Server 2022 نحو MySQL 8.4 أو 8.0.43.','2. Choose engine versions and a single SQL Server 2022 → MySQL 8.4 or 8.0.43 pair for schema preview.')+'</p>'+
+  '<p>'+t('٣. مع وجهة فارغة اختر فحص ومتابعة، راجع التحويل والعلاقات ثم حدّد الجداول. لا تبدأ الكتابة قبل تأكيد اسم الوجهة وإيقاف الكتّاب.','3. For an empty destination use Inspect & continue, review mappings and choose tables. Writes require a destination confirmation and paused writers.')+'</p>'+
+  '<p>'+t('٤. بعد النقل أعد الفحص للمقارنة أو التحديث بالمفتاح. المزامنة المستمرة محصورة في مسار CDC المهيأ أو سجل SQLite للجدولين المخصصين.','4. Inspect again for comparison or a keyed refresh. Continuous sync is reserved for the prepared two-table CDC or SQLite journal routes.')+'</p>'+
   '<p>'+t('تُحفظ الإعدادات والسجل محلياً. لا تُحفظ كلمات المرور. إغلاق تبويب المتصفح لا يوقف المتابعة؛ أوقفها من الإدارة ثم أغلق نافذة التشغيل.','Profiles and history stay local. Passwords are not saved. Closing the browser tab does not stop the worker; stop it in Sync management before closing the launcher.')+'</p>');
 
 function button(id,i,label,cls=''){
@@ -644,13 +678,19 @@ function jobInfo(job){
     [t('المعاملات','Commits'),num(job.commits)],
     [t('الدفعات','Batches'),num(job.batches)],
     [t('الدورات','Cycles'),num(job.cycles)],
-    [t('الالتقاط','Capture'),job.adapter==='journal'?'SQLite journal':job.scan==='agent'?'SQL Server Agent':t('يدوي','Manual')],
+    [t('الالتقاط','Capture'),job.adapter==='schema'?t('فحص كامل','Full scan'):job.adapter==='journal'?'SQLite journal':job.scan==='agent'?'SQL Server Agent':t('يدوي','Manual')],
     [t('حد الدفعة','Batch limit'),num(job.cap)],
     [t('الموضع','Checkpoint'),'<code>'+esc(job.position||'—')+'</code>'],
     [t('البصمة','Fingerprint'),'<code>'+esc(job.plan)+'</code>']
   ];
   if(job.ms!=null)info.push([t('المدة','Duration'),num(job.ms)+' ms']);
   if(job.snapshot!=null)info.push([t('صفوف اللقطة','Snapshot rows'),num(job.snapshot)]);
+  if(job.deferredEmpty!=null)info.push([t('جداول مرحلية فارغة أُحيلت للنقل','Empty stages sent to copy'),num(job.deferredEmpty)]);
+  if(job.snapshotChecks)info.push([t('جداول تحقّقنا منها ببصمة المصدر','Tables verified against captured values'),num(job.snapshotChecks)]);
+  if(job.action==='resume')info.push([t('صفوف موجودة مطابقة','Matching rows retained'),num(job.reusedRows)],
+    [t('جداول مكتملة مسبقًا','Already complete tables'),num(job.reusedTables)],
+    [t('صفوف أُضيفت للجداول الناقصة','Rows added to incomplete tables'),num(job.repairedRows)]);
+  if(job.workers)info.push([t('حد العمّال','Worker limit'),num(job.workers)],[t('صفوف تم فحصها','Rows verified'),num(job.verified)]);
   modal(actionText(job.action),'<dl>'+info.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl>'+
     (job.error?'<p class="notice">'+esc(errorText(job.error))+'</p>':'')+
     mappingReport(job.items)+(job.parity?tableReport(job.parity):''));
@@ -681,8 +721,178 @@ function flowSide(job,side){
   const name=job?.engines?.[source?0:1]||spec(runConfig?.[side]?.versionId)?.name||(source?'SQL Server':'MySQL');
   return '<div>'+art(side,'management')+'<div><span class="muted small">'+esc(name)+' '+esc(inspection?.[side]||'')+'</span><br>'+bid(db)+'<p class="small">'+bid(host)+'</p></div></div>';
 }
+function schemaDetails(x,info){
+  const e=x.evaluation;
+  const used=new Set(x.columns.flatMap(c=>c.rules));
+  const flags=c=>[c.identity?'IDENTITY':'',c.computed?t('محسوب','computed'):'',c.default?'DEFAULT':'',!c.nullable?'NOT NULL':''].filter(Boolean).join(' · ');
+  modal(x.schema+'.'+x.name,
+    (e?'<section class="calcInfo">'+[[t('محسوبة عند القراءة','Evaluated on read'),e.runtime],
+       [t('محسوبة مخزنة','Persisted'),e.persisted],[t('الدوال والعروض','Functions and views'),e.modules],
+       [t('جداول يعتمد عليها الحساب','Referenced tables'),e.references]].filter(([,list])=>list.length)
+       .map(([label,list])=>'<p>'+label+': '+bid(list.join(', '))+'</p>').join('')+
+       (e.unknown?t('قد توجد تبعيات إضافية غير ظاهرة.','Some dependencies could not be resolved.'):'')+'</section>':'')+
+    '<p>'+t('المفتاح الأساسي: ','Primary key: ')+bid(x.pk.join(', ')||'—')+' · '+num(x.fks.length)+' FK · '+num(x.checks)+' CHECK</p>'+
+    '<div class="tablebox"><table><thead><tr><th>'+t('العمود','Column')+'</th><th>SQL Server</th><th>MySQL</th><th>UDMSR</th></tr></thead><tbody>'+
+    x.columns.map(c=>'<tr><td>'+bid(c.name)+'<br><small>'+esc(flags(c))+'</small></td><td>'+bid(c.type)+'<br><small>'+bid(c.collation)+'</small></td><td>'+bid(c.mysql||'—')+'</td><td>'+bid(c.rules.join(', ')||'—')+'</td></tr>').join('')+
+    '</tbody></table></div><p>'+t('قواعد مرشحة للمراجعة فقط. تشير الشرطة إلى تحويل محلي بلا قاعدة مطابقة.','Advisory matches only. A dash means a local conversion without an exact rule.')+'</p>'+
+    info.rules.filter(r=>used.has(r.id)).map(r=>'<details class="rule"><summary>'+bid('#'+r.id+' · '+r.src_name+' → '+r.dst_name)+' '+bid(r.risk)+'</summary>'+
+      [r.condition_text,r.potential_loss,r.alternative,r.grade,r.locator].filter(Boolean).map(v=>'<p>'+bid(v)+'</p>').join('')+'</details>').join('')+
+    '<h3>'+t('مخطط الوجهة المقترح','Proposed target DDL')+'</h3><pre class="schemaDDL" dir="ltr">'+esc(x.ddl||x.issues.join(', '))+'</pre>');
+}
+function schemaStart(action,rows){
+  const info=inspection, ids=rows.map(x=>x.id), writing=action!=='compare';
+  const explanation={
+    resume:t('سنفحص بنية كل جدول مرحلي وصفوفه أولًا. نحتفظ بالصفوف المطابقة ونضيف الناقص فقط. عند وجود تعارض نتوقف دون استبدال الصفوف. بعد التحقق ستأخذ الجداول أسماءها النهائية معًا.','First check every staging definition and its rows. Keep matching rows and insert only missing ones. Conflicts stop the run without overwriting rows. Verified tables receive their final names together.'),
+    bootstrap:t('ستُنشأ جداول مؤقتة للنقل ثم تُنشر الجداول المختارة وجدول إدارة بعد التحقق. لن يُكتب شيء في المصدر.','Stage the copy, verify it, then publish the selected tables and a management table. No writes to the source.'),
+    once:t('فحص كامل للصفوف وتطبيق الإدراج والتعديل والحذف بالمفتاح الأساسي. اختلاف جدول بلا مفتاح يوقف التحديث.','Scan all rows and apply inserts, updates and deletes by primary key. Keyless drift blocks refresh.'),
+    compare:t('مقارنة الصفوف فقط، دون تعديل القاعدتين.','Read-only row comparison. Neither database will be changed.')
+  }[action];
+  const target=info.target;
+  confirmDialog(actionText(action),
+    '<p>'+bid(runConfig.src.host+' / '+info.source+' → '+runConfig.dst.host+' / '+target)+'</p><p>'+explanation+'</p>'+
+    (defaults.workers!=null?'<p>'+t('حد العمّال: ','Worker limit: ')+num(action==='once'?1:runConfig.workers)+' · '+t('حد الدفعة: ','Batch limit: ')+num(Math.min(runConfig.cap,1000))+'</p>':'')+
+    (writing&&rows.some(x=>x.evaluation?.runtime.length)?'<p class="calcInfo">'+(runConfig.computedMode==='snapshot'?
+      t('تُفحص قيم الوجهة مقابل بصمة القيم وقت القراءة، لا مقابل تغييرات لاحقة.','Destination values are checked against source values at read time, not later changes.'):
+      t('سيُعاد حساب القيم عند التحقق النهائي.','Computed values will be read again at final verification.'))+'</p>':'')+
+    '<details><summary>'+t('الجداول المحددة: ','Selected tables: ')+num(ids.length)+'</summary><div class="schemaDDL">'+rows.map(x=>bid(x.schema+'.'+x.name+' → '+x.target)).join('<br>')+'</div></details>'+
+    (writing?'<label>'+t('للموافقة اكتب اسم الوجهة: ','To approve, type the target name: ')+bid(target)+input('approvalName')+'</label>':''),
+    writing?t('أوافق على التنفيذ','Approve and run'):actionText('compare'),async()=>{
+      await guarded(action,async()=>{
+        const r=await api('start',{action,config:runConfig,secrets:secrets(),plan:info.plan,ticket:info.ticket,
+          paused:true,selection:ids,approveTarget:writing?target:null,approveResume:action==='resume'});
+        inspection=null;lastJob=null;promptAction=r.id;
+      });
+      await poll(true);
+    },{freeze:true,danger:writing});
+  if(writing){
+    const validate=()=>{$('confirm').disabled=!$('freeze').checked||$('approvalName').value!==target;};
+    $('freeze').onchange=validate;$('approvalName').oninput=validate;
+  }
+}
+function renderSchema(el,info){
+  const staged=info.state==='staged',resume=staged&&info.knownStage===true;
+  const stagedIds=new Set(info.diff?.group?.objects||[]);
+  const all=info.tables, byId=new Map(all.map(x=>[x.id,x])), managed=info.state==='managed', empty=info.state==='empty';
+  const selected=new Set(info.choice||info.selected);
+  const total=(rows,get)=>rows.reduce((n,x)=>n+get(x),0);
+  const stats=[[t('جداول المصدر','Source tables'),all.length],[t('بلا مفتاح أساسي','No primary key'),all.filter(x=>!x.pk.length).length],
+    [t('العلاقات','Foreign keys'),total(all,x=>x.fks.length)],[t('الصفوف التقديرية','Estimated rows'),total(all,x=>x.rows)]];
+  const untrusted=total(all,x=>x.fks.filter(f=>f.untrusted).length);
+  const calculated=all.filter(x=>x.evaluation?.runtime.length);
+  const status={
+    staged:resume?t('نسخ سابق منقطع · بانتظار الفحص','Interrupted snapshot · Awaiting verification'):t('جداول مرحلية دون سجل مطابق','Staging tables without a matching run'),
+    empty:t('وجهة فارغة · معاينة فقط','Empty target · Preview only'),
+    managed:t('نسخة مُدارة · تم التحقق من المخطط','Managed replica · Schema verified'),
+    drift:t('تغيّر المخطط أو هوية الزوج. راجع الفروق قبل المتابعة.','Schema or pair identity changed. Review before continuing.'),
+    unmanaged:t('الوجهة تحتوي على جداول غير مُدارة. اختر قاعدة فارغة.','Unmanaged tables detected. Choose an empty database.')
+  }[info.state];
+  const action=resume?'resume':empty?'bootstrap':'once';
+  el.innerHTML='<article class="panel block"><div class="line"><h2>'+t('خطة نقل الجداول','Table transfer plan')+'</h2>'+
+    button('back','settings',t('إعدادات الاتصال','Connection settings'))+'</div><div class="flow">'+flowSide(null,'src')+icon('arrow','direction')+flowSide(null,'dst')+'</div>'+
+    '<div class="strip"><strong>'+status+'</strong><span class="small">'+bid(info.reference.version?'UDMSR v'+info.reference.version:t('تحويل محلي','Local mapping'))+' · '+t('دون تفعيل CDC','No CDC activation')+'</span></div>'+
+    (staged?'<div class="resumeNote"><strong>'+num(stagedIds.size)+' '+t('جدولًا مرحليًا','staging tables')+
+      (resume?' · '+num(info.selected.length-stagedIds.size)+' '+t('جدولًا لم يُنشأ بعد','tables not yet created'):'')+'</strong><p>'+
+      (resume?t('تطابقت بصمة الخطة مع سجل العملية السابقة. عدد الجداول لا يثبت اكتمال الصفوف. افحص واستأنف بالاختيار السابق دون حذف البيانات.','The prior plan matches. Table counts do not prove row completeness. Verify and resume the original selection without deleting data.'):
+      t('لم تُطابق هذه الدفعة سجلًا محليًا موثوقًا. بقيت الجداول دون تغيير.','No matching local run. Existing tables are left untouched.'))+'</p>'+
+      (resume?button('resume','play',actionText('resume'),'primary'):'')+'</div>':'')+
+    ((!empty&&!managed&&!staged)?'<p class="notice">'+
+      (info.diff.triggers?t('توجد مشغلات على الوجهة.','Destination has triggers.'):
+      info.diff.external?t('توجد مراجع من قاعدة أخرى.','Another database references this replica.'):
+      t('جداول غير متوقعة: ','Unexpected tables: ')+num(info.diff.existing??info.diff.unexpected)+' · '+
+      t('تغيّر التعريف: ','Changed definitions: ')+num(info.diff.changed?.length||0))+'</p>':'')+'</article>'+
+    '<div class="stats">'+stats.map(([k,v])=>'<div class="panel"><span class="muted">'+k+'</span><strong>'+num(v)+'</strong></div>').join('')+'</div>'+
+    (calculated.length?'<section class="calcInfo" id="calcSummary"><strong>'+t('حساب عند القراءة','Evaluated on read')+' · '+num(calculated.length)+' '+t('جدولًا','tables')+'</strong><p>'+
+      t('قد تستدعي الأعمدة المحسوبة دوال تقرأ جداول أخرى. افتح DDL لمراجعة التبعيات قبل النقل.','Computed columns may read other tables through functions. Open DDL to review dependencies before transfer.')+'</p></section>':'')+
+    '<article class="panel block"><div class="line"><h2>'+t('الجداول والعلاقات','Tables & relationships')+'</h2>'+
+    '<input id="findTable" type="search" dir="auto" placeholder="'+t('بحث باسم الجدول','Search tables')+'"></div>'+
+    '<p>'+(staged?t('يظهر الجدول المرحلي للمراجعة فقط حتى التحقق من محتواه.','Each staged table remains pending until row verification.'):t('تُحدّد الجداول المرجعية تلقائيًا. الجداول بلا مفتاح للنسخ الأولي والمقارنة فقط.','Referenced tables are included automatically. Tables without a primary key support snapshots and comparison only.'))+'</p>'+
+    '<p class="small">'+t('تُنقل قيم الأعمدة المحسوبة والتسلسلية دون قواعد توليدها. لا تُنسخ القيم الافتراضية أو شروط CHECK أو المشغلات. قد تختلف المقارنة النصية وتُحفظ بعض التواريخ كنصوص.','Computed and identity values are copied as data. Defaults, CHECK rules and triggers are omitted. String comparisons may differ and some date/time types use text.')+'</p>'+
+    (untrusted?'<p class="notice">'+num(untrusted)+' '+t('علاقة غير موثّقة في المصدر. ستُفحص على الوجهة قبل النشر.','untrusted source relationships will be validated before publication.')+'</p>':'')+
+    '<div class="line"><div class="buttons">'+(empty?button('allTables','check',t('تحديد الكل','Select all'))+button('clearTables','x',t('إلغاء التحديد','Clear')):'')+'</div>'+
+    '<strong id="selectedCount" role="status"></strong></div>'+
+    '<div class="tablebox planGrid"><table><thead><tr>'+[t('اختيار','Use'),t('المصدر','Source'),t('الوجهة','Target'),t('الصفوف ≈','Rows ≈'),'PK','FK',t('التفاصيل','Details')].map(k=>'<th>'+k+'</th>').join('')+'</tr></thead><tbody id="schemaRows"></tbody></table></div>'+
+    '<div class="line planFooter"><span id="selectionStatus" role="status"></span><div class="buttons">'+
+    (managed?button('compare','shield',actionText('compare')):'')+
+    (managed||empty?button(action,'play',empty?t('مراجعة الإنشاء والنقل','Review creation & copy'):t('مراجعة التحديث','Review refresh'),'primary'):'')+'</div></div>'+
+    '<details><summary>'+t('بصمة المخطط','Schema fingerprint')+'</summary><code>'+esc(info.plan)+'</code></details></article>';
+  $('back').onclick=()=>navigate('settings');
+  function change(id,on){
+    const todo=[id];
+    while(todo.length){
+      const i=todo.pop();
+      if(selected.has(i)===on)continue;
+      if(on){selected.add(i);todo.push(...(byId.get(i)?.deps||[]));}
+      else{selected.delete(i);todo.push(...all.filter(x=>x.deps.includes(i)).map(x=>x.id));}
+    }
+  }
+  function draw(){
+    const q=$('findTable').value.toLowerCase();
+    const rows=all.filter(x=>selected.has(x.id));
+    info.choice=[...selected];
+    const bad=rows.some(x=>x.issues.length)||rows.length!==selected.size;
+    $('selectedCount').textContent=num(rows.length)+' / '+num(all.length)+' · '+t('صفوف تقديرية: ','Estimated rows: ')+num(total(rows,x=>x.rows));
+    $('selectionStatus').textContent=bad?errorText('SCHEMA_BLOCKED'):empty?t('المراجعة لا تبدأ النقل.','Review does not start the transfer.'):managed?t('تُفحص جميع الصفوف دون CDC.','Full scan without CDC.'):'';
+    $('schemaRows').innerHTML=all.filter(x=>(x.schema+'.'+x.name+' '+x.target).toLowerCase().includes(q)).map(x=>
+      '<tr><td><input type="checkbox" aria-label="'+esc(x.schema+'.'+x.name)+'" data-oid="'+x.id+'" '+(selected.has(x.id)?'checked ':'')+(!empty?'disabled':'')+'></td>'+
+      '<td>'+bid(x.schema+'.'+x.name)+(x.issues.length?'<br><small>'+esc(x.issues.join(', '))+'</small>':'')+
+      (stagedIds.has(x.id)?'<br><small>'+t('مرحلي · لم يُفحص','Staged · Not verified')+'</small>':'')+
+      (x.evaluation?.runtime.length?'<br><small class="calcTag">'+t('محسوب عند القراءة','Computed on read')+' · '+num(x.evaluation.runtime.length)+'</small>':'')+
+      (info.diff.changed?.includes(x.id)?'<br><small>'+t('اختلاف في المخطط','Schema drift')+'</small>':'')+'</td><td>'+bid(x.target)+'</td>'+
+      '<td>'+num(x.rows)+'</td><td>'+(x.pk.length?bid(x.pk.join(', ')):t('لقطة','Snapshot'))+'</td><td>'+num(x.fks.length)+'</td>'+
+      '<td><button class="bare" data-detail="'+x.id+'">DDL</button></td></tr>').join('');
+    if($(action)){
+      $(action).disabled=bad||!rows.length||(managed&&!rows.some(x=>x.pk.length));
+      $(action).onclick=()=>schemaStart(action,rows);
+    }
+    if(managed)$('compare').onclick=()=>schemaStart('compare',rows);
+  }
+  $('schemaRows').onchange=e=>{change(Number(e.target.dataset.oid),e.target.checked);draw();};
+  $('schemaRows').onclick=e=>{if(e.target.dataset.detail)schemaDetails(byId.get(Number(e.target.dataset.detail)),info);};
+  $('findTable').oninput=draw;
+  if(empty){
+    $('allTables').onclick=()=>{all.forEach(x=>change(x.id,true));draw();};
+    $('clearTables').onclick=()=>{selected.clear();draw();};
+  }
+  draw();
+}
+
+function elapsed(start){
+  return start?num(Math.max(0,Math.floor((Date.now()-Date.parse(start))/1000)))+t(' ث',' s'):'—';
+}
+function activeRead(j){
+  if(j?.status!=='running')return '';
+  if(j.phase==='recover'&&j.checkTable){
+    return '<div class="calcInfo" id="activeRead"><strong>'+t('فحص مرحلي تسلسلي','Sequential preflight')+' · '+bid(j.checkTable)+'</strong>'+
+      '<p>'+t('الصفوف المقروءة من هذا الجدول: ','Source rows read for this table: ')+num(j.checkRows)+' / ≈ '+num(j.checkEstimate)+
+      ' · '+t('الوقت على الجدول: ','Time on table: ')+elapsed(j.checkStarted)+'</p>'+
+      (j.checkComputed?.length?'<p>'+t('أعمدة تُحسب عند القراءة: ','Evaluated on read: ')+bid(j.checkComputed.join(', '))+'</p>':'')+
+      '<small>'+t('يبدأ النسخ المتوازي بعد التحقق. لا نعيد قراءة المصدر لفحص جدول مرحلي فارغ.','Parallel copying follows preflight. Empty stages need no source scan during this check.')+'</small></div>';
+  }
+  if(!j.workingTables?.length)return '';
+  return '<div class="calcInfo" id="activeRead">'+t('قيد المعالجة: ','In progress: ')+bid(j.workingTables.join(' · '))+
+    ' · '+t('منذ آخر تغيير في قائمة الجداول: ','Time on this set: ')+elapsed(j.workStarted)+'</div>';
+}
+function transferStats(j){
+  if(j.phase==='recover')return [[t('جداول فُحصت','Tables checked'),j.completed||0],
+    [t('صفوف مطابقة','Matching rows'),j.reusedRows||0],[t('جداول فارغة للنقل','Empty stages queued'),j.deferredEmpty||0],
+    [t('صفوف الجدول الحالي','Current source rows'),j.checkRows??0]];
+  return [[t('الصفوف المنقولة','Rows copied'),j.snapshot||0],
+    [t('الصفوف المفحوصة','Rows checked'),j.verified||0],
+    [t('العمّال النشطون / الحد','Active workers / limit'),(j.activeWorkers||0)+' / '+j.workers],
+    [t('متوسط الصفوف / ثانية','Average rows / sec'),j.rowRate||0]];
+}
+function transferMeter(j){
+  if(!j?.workers||j.status!=='running')return '';
+  const copying=j.phase==='copy',rows=copying?(j.snapshot||0)+(j.reusedRows||0):j.verified||0;
+  const meter=(label,n,m,estimated=false)=>'<div><div class="line"><span>'+label+'</span><bdi>'+num(n)+' / '+(estimated?'≈ ':'')+num(m)+'</bdi></div>'+
+    '<progress max="'+Math.max(m,1)+'" value="'+Math.min(n,m)+'" aria-label="'+label+'"></progress></div>';
+  return '<div id="transferMeter">'+meter(t('جداول المرحلة','Tables this phase'),j.completed,j.phase==='recover'?j.checking:j.total)+
+    (j.partsTotal?meter(t('أجزاء العمل','Work units'),j.partsDone,j.partsTotal):'')+
+    ((copying||j.phase==='compare')&&j.estimatedRows?meter(t('صفوف المرحلة','Rows this phase'),rows,j.estimatedRows,true):'')+'</div>';
+}
 function renderManage(){
   const el=$('manage'),j=active||lastJob;
+  if(!j&&inspection?.mode==='schema')return renderSchema(el,inspection);
   if(!inspection&&!j){
     el.innerHTML=empty('settings',t('افحص الاتصالين أولاً','Inspect both connections first'),t('أدخل بيانات الاتصال واختر «فحص ومتابعة» لمراجعة المخطط.','Enter credentials and choose Inspect & continue to validate the schema.'),button('back','settings',t('إعدادات الاتصال','Connection settings'),'primary'));
     $('back').onclick=()=>navigate('settings');return;
@@ -697,17 +907,21 @@ function renderManage(){
     [t('صفوف متطابقة','Matched rows'),'matched'],[t('صفوف مفقودة','Missing rows'),'missing'],
     [t('صفوف زائدة','Extra rows'),'extra'],[t('صفوف مختلفة','Different rows'),'different']
   ].map(([label,key])=>[label,Object.values(j.parity).reduce((n,r)=>n+r[key],0)]):
+    j?.workers?transferStats(j):
     [[t('أحداث التغيير','Change events'),j?.events],[t('معاملات المصدر','Source commits'),j?.commits],[t('دفعات منقولة','Batches applied'),j?.batches],[t('دورات المزامنة','Sync cycles'),j?.cycles]];
   const position=j?.position||inspection?.position;
   const group=(j||inspection)?.items;
-  const capture=(j||inspection)?.adapter==='journal'?t('سجل SQLite','SQLite journal'):(j?.scan||val('scan'))==='agent'?'SQL Server Agent':t('مسح CDC يدوي','Manual CDC scan');
+  const capture=j?.phase==='recover'?t('فحص قبل النقل','Preflight')+' · '+num(j.completed)+' / '+num(j.checking):
+    j?.adapter==='schema'?t('فحص كامل','Full scan')+' · '+num(j.completed)+' / '+num(j.total)+' · '+num(j.snapshot||0)+' '+t('صف','rows'):
+    (j||inspection)?.adapter==='journal'?t('سجل SQLite','SQLite journal'):(j?.scan||val('scan'))==='agent'?'SQL Server Agent':t('مسح CDC يدوي','Manual CDC scan');
   el.innerHTML='<article class="panel block"><div class="line"><h2>'+esc(j?.name||settings.name)+'</h2>'+
     (j?'<div class="syncState">'+(active?icon('spin','spinner')+phaseText(j):actionText(j.action))+' '+pill(j.status)+'</div>':
     '<span class="pill good">'+(needsInit?t('جاهز للنسخة الأولية','Ready for snapshot'):t('جاهز للمزامنة','Ready to sync'))+'</span>')+
     '</div><div class="flow">'+flowSide(j,'src')+icon('arrow','direction')+flowSide(j,'dst')+'</div>'+
     mappingReport(group)+'<div class="strip"><div class="hint">'+icon('tune')+capture+' · '+t('حد الدفعة ','Batch limit ')+num(j?.cap||val('cap'))+'</div>'+controls+'</div></article>'+
-    (j?.error?'<div class="notice">'+esc(errorText(j.error))+'</div>':'')+
-    (j?'<div class="stats">'+stats.map(([name,n])=>'<div class="panel"><span class="muted">'+name+'</span><strong>'+num(n)+'</strong></div>').join('')+'</div>':'')+
+    transferMeter(j)+(j?.action==='resume'?'<p class="resumeNote">'+t('صفوف موجودة مطابقة: ','Matching rows retained: ')+num(j.reusedRows||0)+' · '+t('جداول مكتملة مسبقًا: ','Previously complete tables: ')+num(j.reusedTables||0)+'</p>':'')+
+    activeRead(j)+(j?.error?'<div class="notice">'+esc(errorText(j.error))+'</div>':'')+
+    (j?'<div class="stats">'+stats.map(([name,n])=>'<div class="panel"><span class="muted">'+name+'</span><strong>'+(typeof n==='string'?bid(n):num(n))+'</strong></div>').join('')+'</div>':'')+
     (j?'<div class="line block panel"><span>'+esc(date(j.started))+' · '+(j.ms!=null?num(j.ms)+' ms':phaseText(j))+
      (j.snapshot!=null?' · '+num(j.snapshot)+' '+t('صف','rows'):'')+'</span>'+button('jobDetails','history',t('تفاصيل العملية','Job details'))+'</div>':'')+
     ((inspection&&(!j||jobCurrent))||j?.parity?'<article class="panel block"><div class="line"><h2>'+(j?.parity?t('نتيجة المقارنة','Comparison result'):t('الجداول عند آخر فحص','Tables at last inspection'))+'</h2>'+(!active?button('recheck','refresh',t('تحديث الفحص','Reinspect'),'bare'):'')+'</div>'+
@@ -774,7 +988,7 @@ async function poll(force=false){
     const last=records.find(j=>j.id===(promptAction||was?.id));
     if(last&&!active){
       if(page==='manage')lastJob=last;
-      if(last.action==='bootstrap'||last.status==='failed')inspection=null;
+      if(last.adapter==='schema'||last.action==='bootstrap'||last.status==='failed')inspection=null;
       promptAction=null;
       if(page!=='manage')notify(actionText(last.action)+' · '+statusText(last.status));
     }

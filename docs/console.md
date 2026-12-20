@@ -2,6 +2,22 @@
 
 ## العربية
 
+### القيم المحسوبة
+
+يعرض **DDL** الدوال والجداول التي يعتمد عليها الحساب بحسب معلومات المصدر المتاحة. في **إعدادات متقدمة ← التحقق من القيم المحسوبة** اختر **بصمة القيم المقروءة** لمقارنة بيانات الوجهة بالقيم التي قُرئت وقت النقل، أو **إعادة قراءة المصدر** لتقييمها مرة أخرى. المقارنة المستقلة تقرأ الطرفين دائمًا. أوقف الكتابة على الطرفين وعلى مصادر الحساب طوال التنفيذ. الفحص الأولي تسلسلي، ويعرض الجدول الجاري وعدد الصفوف والوقت. لا يستدعي الفحص حساب قيم المصدر إذا كان الجدول المرحلي فارغًا.
+
+### استئناف نسخة منقطعة
+
+أعد فحص الزوج نفسه. عند مطابقة سجل التشغيل وبصمة الخطة، اختر **فحص واستئناف**. أوقف الكتابة الخارجية وأدخل اسم الوجهة للتأكيد. يفحص النظام البنية والصفوف أولًا، ويضيف الناقص فقط. الصفوف الزائدة أو المتعارضة توقف العملية. عدد الجداول المرحلية ليس عدد الجداول المكتملة. لا تحذف الجداول المرحلية يدويًا.
+
+### وجهة MySQL فارغة — المعاينة المحلية 0.8.0
+
+اختر زوجًا واحدًا، ثم **فحص ومتابعة**. يعرض النظام الجداول وتقديرات الصفوف والعلاقات من بيانات التعريف فقط. راجع **DDL** وحدّد الجداول؛ تُضاف الجداول المرجعية تلقائيًا. لا تشغّل سكربت جداول التجربة لهذا المسار. توقّف عند المعاينة للمراجعة، أو أوقف الكتابة على الطرفين ثم اكتب اسم الوجهة وأكّد النقل صراحةً.
+
+بعد النقل أعد الفحص للمقارنة أو التحديث بالمفتاح الأساسي. يُفحص كامل المحتوى دون تفعيل CDC. أي اختلاف في الجداول بلا مفتاح يوقف التحديث. راجع [التحويل والحدود](schema-sync.md) قبل التنفيذ. التعليمات الخاصة بالجدولين أدناه تخص المسار القديم.
+
+للنقل الأولي والمقارنة اختر **إعدادات متقدمة ← عمّال النسخ والمقارنة**. جرّب 4 عمّال وحد دفعة 512، أو اختر 1 للتنفيذ التسلسلي. تعرض الواجهة عدد الجداول والأجزاء والصفوف بشكل منفصل. التقدير ليس نسبة للوقت المتبقي. ينطبق التغيير على المهمة التالية فقط.
+
 ### اختيار عدة قواعد من الكتالوج
 
 إذا كانت الواجهة السابقة مفتوحة، أوقف أي متابعة نشطة وانتظر اكتمال الدفعة، ثم اضغط Ctrl+C في نافذة التشغيل وافتح [Start-HeteroSync.cmd](../Start-HeteroSync.cmd) من جديد. تحديث التبويب وحده لا يحمّل الخادم الجديد.
@@ -27,14 +43,28 @@
 5. **مقارنة البيانات** تقرأ القيم الحالية فقط، دون نقل أو إضافة علامة CDC. يجب إيقاف الكتابة الخارجية حتى اكتمالها. المقارنة ليست إثباتاً بأن سجل CDC قد لحق بكل التغييرات. للوجهة الفارغة والمهيأة فقط، تتوفر **النسخة الأولية** بعد إيقاف الكتابة ومراجعة الخطة.
 6. افتح **سجل العمليات** لعرض آخر 100 مهمة والنتائج وتصديرها بصيغة JSON. اختر **English** من الشريط العلوي للتبديل مع حفظ اللغة في المتصفح.
 
-### حدود المحرّك والإعدادات
+### حدود مسار CDC المجهّز وإعداداته
 
 - النقل أحادي الاتجاه ويشمل `hs_parent` و`hs_child` معاً. جداول التجميع والتقارير الأخرى خارج هذا النقل. تصفح قاعدة لا يعني أنها مهيأة للمزامنة. راجع [بروتوكول الخادمين](live.ar.md) و[مخطط المصدر](../heterosync/sql/replication/source.sql) و[مخطط الوجهة](../heterosync/sql/replication/target.sql) قبل تجهيز أي زوج فارغ. لا تعِد تطبيق ملفات الإنشاء على اسمًا افتراضيًا للقاعدتين.
 - معرّف التدفق في **إعدادات متقدمة** جزء من بصمة الاستئناف. اتركه كما هو للقاعدة الحالية، واستخدم معرّف التدفق الأصلي عند استئناف زوج آخر. حد الدفعة يقاس بصور CDC، وليس بعدد الصفوف النهائية.
 - الإعداد المحلي يستخدم المسح اليدوي لكل دورة عند توقف SQL Server Agent. إذا كانت مهمة الالتقاط نشطة، اختر SQL Server Agent بدلاً من المسح اليدوي. لا تغيّر الواجهة حالة خدمات النظام.
-- تُخزَّن الإعدادات والسجلات على الجهاز في `%LOCALAPPDATA%\HeteroSync\desk.sqlite`. كلمات المرور وشهادة CA الإضافية لا تُخزَّن في هذه القاعدة. يستخدم الاتصال المحلي شهادة MySQL التي يزوّدها المستخدم بعد ضبط البصمة HS_LOCAL_PIN في `runs/local/mysql-local.pem`. للاتصال عبر الشبكة اختر TCP وTLS بشهادات موثوقة مطابقة لأسماء المضيفين.
+- تُخزَّن الإعدادات والسجلات على الجهاز في `%LOCALAPPDATA%\HeteroSync\desk.sqlite`. كلمات المرور وشهادة CA الإضافية لا تُخزَّن في هذه القاعدة. يستخدم الاتصال المحلي شهادة MySQL التي يزوّدها المستخدم بعد ضبط البصمة الموثّقة في `runs/local/mysql-local.pem`. للاتصال عبر الشبكة اختر TCP وTLS بشهادات موثوقة مطابقة لأسماء المضيفين.
 
 ## English
+
+### Computed values
+
+Inspect **DDL** for visible runtime dependencies. The [computed verification setting](schema-sync.md#computed-columns) applies to schema snapshots, verified resume and keyed refresh. Standalone comparison always reads both databases. Preflight reports the current table independently of the parallel copy pool.
+
+### Interrupted copy
+
+Reinspect the original pair and use **Verify & resume** when a matching job is found. The separate approval and [recovery checks](schema-sync.md#verify-and-resume) are mandatory. A staging table count does not imply that those tables are complete.
+
+### Empty MySQL target — 0.8.0 local preview
+
+Inspect one pair. Review [the schema plan](schema-sync.md) and select tables. No CDC configuration or lab SQL is required. The write step requires separate confirmation. Reinspect to compare or refresh by primary key. The original prepared CDC and SQLite routes remain separate.
+
+**Advanced settings → Copy & comparison workers** sets the limit (1–8) for the next snapshot or standalone comparison. A value of 1 uses the coordinator directly. Rows, work units and tables are separate progress indicators. No percentage estimates time remaining.
 
 ### Multiple database pairs
 
@@ -54,7 +84,7 @@ If the old console is open, stop active replication, wait until stopped, press C
 
 The live CDC contract is one-way SQL Server 2022 to MySQL 8.4 or 8.0.43, for `hs_parent` and `hs_child` together. This does not replicate aggregate or reporting tables. The database picker does not create schemas. See [source](../heterosync/sql/replication/source.sql) and [target](../heterosync/sql/replication/target.sql) for new, empty pairs only. Retain the existing stream epoch when resuming. The batch cap counts CDC images. Use manual scanning only with permission and an inactive capture job; switch to SQL Server Agent when the capture job is active.
 
-Profile metadata and job summaries are in `%LOCALAPPDATA%\HeteroSync\desk.sqlite`. Passwords and the optional CA input are session-only. With HS_LOCAL_PIN set, local MySQL pin mode uses the user-provided certificate in `runs/local/mysql-local.pem`. Network connections require verified TLS.
+Profile metadata and job summaries are in `%LOCALAPPDATA%\HeteroSync\desk.sqlite`. Passwords and the optional CA input are session-only. After the pin is configured, local MySQL pin mode uses the user-provided certificate in `runs/local/mysql-local.pem`. Network connections require verified TLS.
 
 ## التشغيل من الطرفية · Terminal
 
@@ -73,7 +103,13 @@ On first launch, the console checks the pinned UDMSR snapshot and downloads it i
 
 The runtime reads [catalog.sqlite](../heterosync/reference/catalog.sqlite). It contains directory metadata, connector templates, version IDs, authentication modes and permitted routes. MySQL 8.0.43 has a separate version ID from 8.4. Neither a directory entry nor a template proves that a server is installed.
 
-The template account and database names are examples. For local pin mode, set `HS_LOCAL_PIN` to the independently verified SHA-256 of the DER leaf certificate and supply its PEM file at `runs/local/mysql-local.pem`. Otherwise select verified TLS. Use the original stream epoch for an existing checkpoint. A new profile is not a substitute for the original epoch.
+The template account and database names are examples. Use the original stream epoch for an existing checkpoint. A new profile is not a substitute for the original epoch.
+
+### Local MySQL pin · بصمة MySQL المحلية
+
+For pinned mode on localhost:3306, supply the public leaf certificate at `runs/local/mysql-local.pem`. Obtain its SHA-256 fingerprint (DER bytes, 64 hex characters) from an independently verified source. Set `HS_LOCAL_PIN` before launch or save just that fingerprint in `%LOCALAPPDATA%\HeteroSync\mysql-local.sha256` (when LOCALAPPDATA is unset: `~/HeteroSync/mysql-local.sha256`). An explicit environment value takes precedence even if invalid. The console never learns a new pin from the connection. A missing pin, malformed pin, unreadable PEM and a mismatch are separate errors. This applies to the console, not the optional research harness.
+
+للاتصال المحلي على المنفذ 3306، ضع الشهادة العامة في `runs/local/mysql-local.pem`. احفظ البصمة الموثّقة فقط في `%LOCALAPPDATA%\HeteroSync\mysql-local.sha256` أو اضبط `HS_LOCAL_PIN` قبل التشغيل. للمتغيّر الأولوية، حتى إن كانت قيمته غير صحيحة. لا تغيّر البصمة عند ظهور اختلاف قبل التحقّق من هوية الخادم.
 
 إعدادات الاتصال الافتراضية أمثلة وليست خوادم مكتشفة. عند استئناف المزامنة احتفظ بمعرّف التدفق الأصلي. استخدم TLS بشهادة موثوقة أو اضبط بصمة الشهادة المحلية التي تحققت منها بصورة مستقلة. لا ترفع الشهادات أو تقارير التشغيل إلى GitHub.
 

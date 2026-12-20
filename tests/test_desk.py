@@ -1,17 +1,70 @@
 """Connection console regression checks. No real credentials, network database or writes."""
 import importlib.util
+import hashlib
 import json
 import os
 from pathlib import Path
+import ssl
 import tempfile
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from http.client import HTTPConnection
 
 from heterosync.engine import Stop
 
 HAS_DRIVERS = all(importlib.util.find_spec(k) for k in ('pyodbc','pymysql'))
+
+
+class LocalPinTests(unittest.TestCase):
+    def setUp(self):
+        from heterosync import live_desk
+        self.backend = live_desk
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ, {'LOCALAPPDATA': str(root)}))
+        os.environ.pop('HS_LOCAL_PIN', None)
+        self.pin = root / 'HeteroSync' / 'mysql-local.sha256'
+        self.pin.parent.mkdir()
+        self.enterContext(patch.object(live_desk, 'OUT', root))
+        self.pem = root / 'mysql-local.pem'
+
+    def test_absent_pin_is_not_learned_from_pem(self):
+        self.pem.write_text(ssl.DER_cert_to_PEM_cert(b'fixture'), 'ascii')
+        with self.assertRaisesRegex(Stop, '^PIN_MISSING$'):
+            self.backend.pinned_context()
+        self.assertFalse(self.pin.exists())
+
+    def test_user_pin_and_explicit_override(self):
+        self.pin.write_text('AB' * 32 + '\n', 'ascii')
+        self.assertEqual(self.backend.mysql_pin(), 'ab' * 32)
+        os.environ['HS_LOCAL_PIN'] = 'cd' * 32
+        self.assertEqual(self.backend.mysql_pin(), 'cd' * 32)
+        for invalid in ('', 'no', 'ab' * 31, 'g' * 64):
+            os.environ['HS_LOCAL_PIN'] = invalid
+            with self.assertRaisesRegex(Stop, '^PIN_FORMAT$'):
+                self.backend.mysql_pin()
+
+    def test_missing_pem_and_wrong_pin_are_distinct(self):
+        self.pin.write_text('ab' * 32, 'ascii')
+        with self.assertRaisesRegex(Stop, '^PIN_CERT$'):
+            self.backend.pinned_context()
+        self.pem.write_text(ssl.DER_cert_to_PEM_cert(b'fixture'), 'ascii')
+        with self.assertRaisesRegex(Stop, '^PIN$'):
+            self.backend.pinned_context()
+
+    def test_wrong_peer_is_closed_before_driver_can_use_socket(self):
+        ctx = self.backend._PinnedContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.pin = hashlib.sha256(b'expected').hexdigest()
+        peer = Mock()
+        with patch.object(ssl.SSLContext, 'wrap_socket', return_value=peer) as wrap:
+            peer.getpeercert.return_value = b'unexpected'
+            with self.assertRaisesRegex(Stop, '^PIN$'):
+                ctx.wrap_socket(None)
+            peer.close.assert_called_once()
+            peer = wrap.return_value = Mock()
+            peer.getpeercert.return_value = b'expected'
+            self.assertIs(ctx.wrap_socket(None), peer)
+            peer.close.assert_not_called()
 
 
 @unittest.skipUnless(HAS_DRIVERS,'Install the live adapters to test the console')

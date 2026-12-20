@@ -2,10 +2,7 @@ cff-version: 1.2.0
 message: "Please cite the software version and the exact commit used for your experiments."
 title: "HeteroSync: One-way database replication and compatibility research"
 type: software
-version: "0.6.0"
-doi: "10.5281/zenodo.25433615"
-date-released: "2026-12-20"
-url: "https://github.com/saddamalsalfi/HeteroSync/releases/tag/v0.6.0"
+version: "0.8.0"
 license: MIT
 authors:
   - family-names: "Al-Slfi"
@@ -13,8 +10,8 @@ authors:
     website: "https://github.com/saddamalsalfi"
 repository-code: "https://github.com/saddamalsalfi/HeteroSync"
 abstract: >-
-  HeteroSync combines metadata discovery, schema compatibility analysis and
-  checkpointed one-way replication for a restricted two-table schema. A bilingual
+  HeteroSync combines schema discovery, verified table snapshots, keyed refresh and
+  checkpointed one-way replication for a dedicated two-table schema. A bilingual
   console manages multiple database pairs. Verified UDMSR snapshots provide
   version-specific reference data and advisory mappings. The offline laboratory distinguishes
   SQLite experiments, simulated inputs, metadata checks, injected failures and

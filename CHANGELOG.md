@@ -1,5 +1,30 @@
 # Change history
 
+## 0.8.0 — computed-column-aware transfers, local preview
+
+- Identify runtime projections and their visible SQL function, view and table dependencies. Do not evaluate functions during catalog review.
+- Skip source projection for empty recovery stages. Recheck emptiness before the first insert. Never skip target readback.
+- Add job-local verification against captured source values for runtime computed columns, with optional fresh source verification. Keep standalone comparison independent.
+- Use smaller ranges and early fetch progress for expensive projections. Show active table names, preflight counters and timing in Arabic and English.
+
+## 0.7.2 — verified staging recovery, local only
+
+- Recognize a single interrupted pre-constraint staging batch and bind it to the local job history and original plan.
+- Add a separate **Verify & resume** approval in both languages. Check canonical definitions and row multisets, then insert only missing occurrences. Do not overwrite conflicting rows.
+- Keep retained tables outside new-table cleanup. Verify the full result before publishing. See [recovery boundaries](docs/schema-sync.md#verify-and-resume).
+
+## 0.7.1 — parallel local preview, unreleased
+
+- Split large integer primary-key tables by range and run independent copy and comparison processes.
+- Use an ordered row merge for single integer keys. Retain duplicate-aware digest comparison for other tables.
+- Expose worker limits, completed work units, estimated rows and throughput. Preserve the single-transaction refresh path.
+
+## 0.7.0 — local preview, unreleased
+
+- Inspect one SQL Server database against an empty MySQL destination without assuming the CDC lab schema.
+- Review keys, dependencies, mappings and staged DDL in Arabic or English. Explicitly approve a table selection and target.
+- Verify copies before publication; compare or refresh a managed replica by primary key without enabling CDC. See [limitations](docs/schema-sync.md).
+
 ## 0.6.0 — verified UDMSR integration
 
 - Retrieve pinned UDMSR 1.0.1 from GitHub or Zenodo on first use, or import a matching local SQLite file. Verify before replacing the cache.

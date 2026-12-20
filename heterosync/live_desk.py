@@ -1,15 +1,17 @@
 """Connection and replication adapter for the local HeteroSync console."""
 from contextlib import closing, contextmanager
+from functools import partial
 import hashlib
 import os
+from pathlib import Path
 import re
 import ssl
 import threading
 import time
 import uuid
 
-from . import cdc, live, live_mysql80
-from .engine import TABLES, FIELDS, require, normalized, reconcile, retry, check_mark
+from . import cdc, live, live_mysql80, schema_sync
+from .engine import TABLES, FIELDS, Stop, require, normalized, reconcile, retry, check_mark
 from .paths import LOCAL_RUN as OUT
 from .desk import catalog, files
 
@@ -31,7 +33,8 @@ def defaults(meta=None):
         spec=catalog.connector(meta,observed['version_id'])
         return dict(host=host,port=spec['port'],db=observed['db_name'],user=user,
                     mode=spec['modes'][0],versionId=spec['id'])
-    return dict(name='HeteroSync · Local', epoch=DEFAULT_EPOCH, scan='manual', cap=512, poll=5, links=[],
+    return dict(name='HeteroSync · Local', epoch=DEFAULT_EPOCH, scan='manual', cap=512, poll=5,
+                workers=min(4,max(2,(os.cpu_count() or 4)//2)),computedMode='snapshot',links=[],
                 src=local_default('sqlserver',MACHINE,''),dst=local_default('mysql','localhost','hs_replica'))
 
 
@@ -39,6 +42,8 @@ def upgrade_config(data,meta):
     # Old profiles had an implicit driver on each side. Do not rewrite saved settings.
     initial=defaults(meta)
     result=dict(data,links=data.get('links',[]))
+    result.setdefault('workers',initial['workers'])
+    result.setdefault('computedMode',initial['computedMode'])
     for side in ('src','dst'):
         opts=data.get(side)
         require(isinstance(opts,dict),'INPUT')
@@ -92,8 +97,10 @@ def profile(data):
     meta=catalog.read()
     cfg=dict(name=field(data.get('name'), 64), epoch=field(data.get('epoch')),
              scan=data['scan'], cap=bounded(data.get('cap'),1,100000),
-             poll=bounded(data.get('poll'),1,3600),links=[],
+             poll=bounded(data.get('poll'),1,3600),workers=bounded(data.get('workers',1),1,8),links=[],
              src=endpoint('src',data.get('src'),meta=meta),dst=endpoint('dst',data.get('dst'),meta=meta))
+    cfg['computedMode']=data.get('computedMode','fresh')
+    require(cfg['computedMode'] in ('fresh','snapshot'),'INPUT')
     extra=data.get('links',[])
     require(isinstance(extra,list) and len(extra)<32,'PAIR_LIMIT')
     drivers={s:catalog.connector(meta,cfg[s]['versionId'])['driver'] for s in ('src','dst')}
@@ -172,6 +179,52 @@ def source(opts, secret):
         raise
 
 
+def mysql_pin():
+    """Read an independently provisioned pin. Never learn it from the server or PEM."""
+    value = os.getenv('HS_LOCAL_PIN')
+    if value is None:
+        folder = Path(os.getenv('LOCALAPPDATA', Path.home())) / 'HeteroSync'
+        try:
+            value = (folder / 'mysql-local.sha256').read_text('ascii')
+        except FileNotFoundError as exc:
+            raise Stop('PIN_MISSING') from exc
+        except (OSError, UnicodeError) as exc:
+            raise Stop('PIN_FORMAT') from exc
+    value = value.strip().lower()
+    require(re.fullmatch('[a-f0-9]{64}', value), 'PIN_FORMAT')
+    return value
+
+
+class _PinnedContext(ssl.SSLContext):
+    """Check the peer before handing the TLS socket to PyMySQL for authentication."""
+    def wrap_socket(self, *args, **kwargs):
+        peer = super().wrap_socket(*args, **kwargs)
+        try:
+            require(hashlib.sha256(peer.getpeercert(True)).hexdigest() == self.pin, 'PIN')
+        except Exception:
+            peer.close()
+            raise
+        return peer
+
+
+def pinned_context():
+    pin = mysql_pin()
+    try:
+        pem = (OUT / 'mysql-local.pem').read_text('ascii').strip()
+        require(pem.count('-----BEGIN CERTIFICATE-----') == 1 and 'PRIVATE KEY' not in pem,
+                'PIN_CERT')
+        require(hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest() == pin, 'PIN')
+        ctx = _PinnedContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.pin = pin
+        ctx.check_hostname = False
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+        ctx.load_verify_locations(cadata=pem)
+        return ctx
+    except (OSError, ValueError) as exc:
+        raise Stop('PIN_CERT') from exc
+
+
 def target(opts, secret, ca=''):
     import pymysql
     from pymysql.constants import CLIENT
@@ -183,21 +236,14 @@ def target(opts, secret, ca=''):
 
     pinned = opts['mode']=='pin'
     if pinned:
-        PIN = os.getenv('HS_LOCAL_PIN', '').strip().lower()
-        require(re.fullmatch('[a-f0-9]{64}', PIN), 'PIN')
-        pem = (OUT/'mysql-local.pem').read_text('ascii')
-        require(pem.count('BEGIN CERTIFICATE')==1 and
-                hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()==PIN, 'PIN')
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        ctx.check_hostname = False
-        ctx.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
-        ctx.load_verify_locations(cadata=pem)
+        require(opts['host'].lower() in LOCAL and opts['port'] == 3306, 'PIN_LOCAL')
+        ctx = pinned_context()
     else:
         ctx = ssl.create_default_context()
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         if ca:
             require(isinstance(ca,str) and len(ca)<=65000 and 'PRIVATE KEY' not in ca, 'CERT')
             ctx.load_verify_locations(cadata=ca)
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     db = TLSConnection(host='127.0.0.1' if pinned else opts['host'], port=opts['port'],
                        user=opts['user'], password=password(secret), database=opts['db'] or None,
                        ssl=ctx, autocommit=True, charset='utf8mb4', local_infile=False,
@@ -205,7 +251,7 @@ def target(opts, secret, ca=''):
     try:
         require(isinstance(db._sock,ssl.SSLSocket), 'TLS_REQUIRED')
         if pinned:
-            require(hashlib.sha256(db._sock.getpeercert(True)).hexdigest()==PIN, 'PIN')
+            require(hashlib.sha256(db._sock.getpeercert(True)).hexdigest()==ctx.pin, 'PIN')
         with closing(db.cursor()) as c:
             c.execute("SET SESSION sql_mode='STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION'")
             c.execute("SET SESSION time_zone='+00:00'")
@@ -258,40 +304,65 @@ def bound_epoch(epoch):
 
 
 @contextmanager
-def connected(cfg, secrets, approved=None):
+def servers(cfg, secrets):
     meta=catalog.read()
     require(catalog.route(meta,cfg['src']['versionId'],cfg['dst']['versionId'])=='cdc','NO_ROUTE')
     with closing(source(cfg['src'],secrets.get('src'))) as src, \
-         closing(target(cfg['dst'],secrets.get('dst'),secrets.get('ca',''))) as dst, \
-         bound_epoch(cfg['epoch']):
+         closing(target(cfg['dst'],secrets.get('dst'),secrets.get('ca',''))) as dst:
         with closing(dst.cursor()) as c:
             c.execute('SELECT VERSION()')
             version = c.fetchone()[0]
             check_build(catalog.connector(meta,cfg['dst']['versionId']),version)
             check_build(catalog.connector(meta,cfg['src']['versionId']),src.execute(
                 "SELECT CONVERT(varchar(128),SERVERPROPERTY('ProductVersion'))").fetchone()[0])
-            c.execute("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() "
-                      "AND table_name IN ('hs_parent','hs_child','hs_state')")
-            require(c.fetchone()[0]==3, 'TARGET_SCHEMA')
-        require(src.execute("SELECT is_cdc_enabled FROM sys.databases WHERE database_id=DB_ID()").fetchone()[0],
-                'NO_CDC')
-        driver = live_mysql80 if version=='8.0.43' else live
-        plan = driver.identify(src,dst)
-        require(approved is None or plan==approved, 'REPLAN')
+        yield src,dst,version
+
+
+@contextmanager
+def connected(cfg, secrets, approved=None, inspecting=False):
+    with servers(cfg,secrets) as (src,dst,version):
         with closing(dst.cursor()) as c:
-            c.execute('SELECT pos,contract FROM hs_state WHERE slot=1')
-            state = c.fetchone()
-            if state:
-                check_mark(state[0])
-                require(state[1]==plan, 'CONTRACT')
-        yield src, dst, driver, plan, state
+            c.execute("SELECT COUNT(*),COUNT(NULLIF(table_name,'_hs_replica_v1')) "
+                      "FROM information_schema.tables WHERE table_schema=DATABASE() "
+                      "AND table_name IN ('hs_parent','hs_child','hs_state','_hs_replica_v1')")
+            prepared = tuple(c.fetchone())==(3,3)
+        if inspecting and (not prepared or src.execute(
+                "SELECT COUNT(*) FROM sys.tables WHERE schema_id=SCHEMA_ID('dbo') "
+                "AND name IN ('hs_parent','hs_child','hs_gate')").fetchone()[0]!=3):
+            yield src,dst,None,schema_sync.preview(src,dst,cfg),None
+            return
+        require(prepared, 'TARGET_SCHEMA')
+        with bound_epoch(cfg['epoch']):
+            yield cdc_pair(src,dst,version,approved)
+
+
+def cdc_pair(src,dst,version,approved):
+    require(src.execute("SELECT is_cdc_enabled FROM sys.databases WHERE database_id=DB_ID()").fetchone()[0],
+            'NO_CDC')
+    driver = live_mysql80 if version=='8.0.43' else live
+    plan = driver.identify(src,dst)
+    require(approved is None or plan==approved, 'REPLAN')
+    with closing(dst.cursor()) as c:
+        c.execute('SELECT pos,contract FROM hs_state WHERE slot=1')
+        state = c.fetchone()
+        if state:
+            check_mark(state[0])
+            require(state[1]==plan, 'CONTRACT')
+    return src, dst, driver, plan, state
+
+
+def execute_schema(cfg,secrets,plan,ids,action,stop,progress):
+    with servers(cfg,secrets) as (src,dst,_):
+        schema_sync.run(src,dst,cfg,plan,ids,action,stop,progress,partial(servers,cfg,secrets))
 
 
 def inspect_pair(cfg, secrets):
     if route(cfg)=='journal':
         return files.inspect(cfg)
-    with connected(cfg, secrets) as (src,dst,driver,plan,state), \
+    with connected(cfg, secrets, inspecting=True) as (src,dst,driver,plan,state), \
          closing(src.cursor()) as a, closing(dst.cursor()) as b:
+        if driver is None:
+            return dict(plan,src=a.execute("SELECT CONVERT(varchar(128),SERVERPROPERTY('ProductVersion'))").fetchone()[0])
         counts = {}
         for table in TABLES:
             a.execute('SELECT COUNT_BIG(*) FROM dbo.'+table)

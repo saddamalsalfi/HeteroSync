@@ -24,10 +24,17 @@
 | Source | Destination | What runs |
 | --- | --- | --- |
 | SQLite 3 | SQLite 3 | Local journal replay and reconciliation on prepared pairs |
+| SQL Server 2022 | MySQL 8.4 or 8.0.43 | [Schema preview, selected tables, verified snapshot and keyed refresh](docs/schema-sync.md) |
 | SQL Server 2022 | MySQL 8.4 or 8.0.43 | Change Data Capture (CDC) for the dedicated parent–child schema |
 | Other catalog entries | — | Reference information only; not additional replication adapters |
 
-Both transports copy **`hs_parent` and `hs_child` together**. The source owns the target rows, including deletions. HeteroSync does not synchronize arbitrary schemas or merge independent writes.
+**0.8.0 · local preview.** Choose one SQL Server → empty MySQL pair and use **Inspect & continue**. Review columns, estimated rows, foreign keys and proposed DDL before approving any write. This path needs no CDC and never modifies the source. A refresh scans the full selection and applies changes to keyed tables only. It is not a continuous replication stream.
+
+The dedicated CDC and SQLite transports still copy **`hs_parent` and `hs_child` together**. The source owns the replica, including deletions. Independent target writes are not merged.
+
+An interrupted initial copy may qualify for [Verify & resume](docs/schema-sync.md#verify-and-resume). Recovery requires explicit approval and inserts only missing rows.
+
+For computed columns, [review dependencies and choose how to verify values](docs/schema-sync.md#computed-columns) before approving a copy, resume or refresh.
 
 ## Try it offline
 
@@ -103,7 +110,7 @@ The [25 cases](heterosync/cases.json) comprise 16 SQLite experiments, four simul
 
 > Al-Slfi, S. (2026). *HeteroSync: One-way database replication and compatibility research* (v0.6.0) [Software]. Zenodo. [https://doi.org/10.5281/zenodo.25433615](https://doi.org/10.5281/zenodo.25433615)
 
-Use the version DOI above for [this release](https://github.com/saddamalsalfi/HeteroSync/releases/tag/v0.6.0). The [concept DOI](https://doi.org/10.5281/zenodo.25433614) identifies HeteroSync across versions. Cite the UDMSR snapshot separately if you used it.
+The badge and version DOI above identify [archived v0.6.0](https://github.com/saddamalsalfi/HeteroSync/releases/tag/v0.6.0), not this local preview. The [concept DOI](https://doi.org/10.5281/zenodo.25433614) identifies HeteroSync across versions. Cite the UDMSR snapshot separately if you used it.
 
 Created by [Saddam Al-Slfi](AUTHORS.md). Use [CITATION.cff](CITATION.cff) and record the commit, software version, catalog revision and test environment. [UDMSR](https://github.com/saddamalsalfi/UDMSR) is the separate metadata research repository. Its [archived release](https://doi.org/10.5281/zenodo.25432581) is **not** a DOI for HeteroSync or a replacement for its runtime catalog.
 
