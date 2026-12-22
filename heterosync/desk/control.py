@@ -12,7 +12,8 @@ import time
 import uuid
 
 from .. import live_desk as backend
-from . import catalog
+from .. import universal, universal_plan
+from . import catalog, provision
 from ..engine import Stop, require
 from ..adaptive import PhaseRate
 from ..knowledge import provider, store
@@ -54,6 +55,7 @@ class Controller:
         self.cancel = threading.Event()
         self.thread = None
         self.ticket = None
+        self.server_ticket = None
         with closing(self.db()) as db, db:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY, config TEXT NOT NULL);
@@ -144,21 +146,49 @@ class Controller:
             self.ticket = (ticket,cfg,info['plan'],time.monotonic(),copy.deepcopy(plans))
         return dict(info,ticket=ticket)
 
+    def universal_preview(self, cfg, secrets, include_keyless=False):
+        with self.lock:
+            require(self.active is None, 'BUSY')
+            self.ticket = None
+        info = universal.inspect(cfg, secrets, include_keyless)
+        history = self.status()['history']
+        for record in history:
+            if record.get('recoveryKey')!=info['recoveryKey']:
+                continue
+            if record.get('status') in ('failed','stopped','interrupted') and record.get('checkpointIds'):
+                info['recovery']=dict(id=record['id'],ids=record['approvedIds'],done=record['checkpointIds'],
+                                      rows=record.get('checkpointRows',0))
+            break
+        with self.lock:
+            require(self.active is None, 'BUSY')
+            ticket = uuid.uuid4().hex
+            self.ticket = (ticket, cfg, info['plan'], time.monotonic(), [copy.deepcopy(info)])
+        return dict(info, ticket=ticket)
+
     def start(self,data,cfg,secrets):
         with self.lock:
             require(self.active is None, 'BUSY')
             action = data.get('action')
-            require(action in ('once','follow','compare','bootstrap','resume'), 'INPUT')
+            require(action in ('once','follow','compare','bootstrap','resume','universal'), 'INPUT')
             if action in ('bootstrap','compare'):
                 require(data.get('paused') is True,'FREEZE')
             require(self.ticket is not None and self.ticket[:3]==(data.get('ticket'),cfg,data.get('plan'))
                     and time.monotonic()-self.ticket[3]<1800, 'INSPECT')
             meta=catalog.read()
-            adapter=backend.route(cfg)
             plans=self.ticket[4]
+            is_universal = plans[0].get('mode')=='universal'
+            require(is_universal == (action=='universal'), 'INSPECT')
+            adapter='universal' if is_universal else backend.route(cfg)
             selection=None
             require(action!='resume' or plans[0].get('mode')=='schema','INPUT')
-            if plans[0].get('mode')=='schema':
+            if is_universal:
+                selection=universal_plan.authorize(plans[0],data)
+                if data.get('resumeFrom'):
+                    record=plans[0].get('recovery')
+                    require(record and selection['durable'] and record['id']==data['resumeFrom']
+                            and selection['ids']==record['ids'], 'U_CHANGED')
+                    selection['resume']=record['done']
+            elif plans[0].get('mode')=='schema':
                 selection=backend.schema_sync.authorize(plans[0],data)
                 adapter='schema'
             elif action=='bootstrap':
@@ -175,7 +205,15 @@ class Controller:
                 job['items']=[dict(source=p['source'],target=p['target'],plan=p['plan'],
                                    position=p['position'],events=0,commits=0,batches=0,
                                    cycles=0,status='queued') for p in plans]
-            if selection:
+            if is_universal:
+                job.update(total=len(selection['ids']),completed=0,workers=cfg['workers'],cap=min(cfg['cap'],250),
+                           engineVersion='2.0',recoveryKey=plans[0]['recoveryKey'],approvedIds=selection['ids'],
+                           durable=selection['durable'],checkpointIds=[],resumed=len(selection['resume']),
+                           scopes=[plans[0]['sourceScope'],plans[0]['targetScope']],
+                           activeWorkers=0,verified=0,scanned=0,snapshot=0,inserted=0,updatedRows=0,
+                           referenceVersion=plans[0]['reference']['version'],published=False)
+                self.ticket=None
+            elif selection:
                 selected = set(selection)
                 estimate = sum(t.get('rows',0) for t in plans[0]['tables'] if t['id'] in selected)
                 job.update(total=len(selection),completed=0,cap=min(cfg['cap'],1000),
@@ -236,22 +274,29 @@ class Controller:
                             job[k]=v
                 if selection and self.rate:
                     at = time.monotonic()
-                    delta = changes.get('snapshot',0)+changes.get('scanned',0)
+                    if job.get('adapter')=='universal':
+                        delta=changes.get('verified',0)+changes.get('scanned',0)
+                    else:
+                        delta = changes.get('snapshot',0)+changes.get('scanned',0)
                     if 'checkRows' in changes:
                         delta = changes['checkRows']-self.rate.count
                     self.rate.add(at,delta)
                     elapsed = at-self.rate.start
                     job['rowRate'] = round(self.rate.count/elapsed) if elapsed>=0.1 else 0
                 job['updated'] = now()
-                if 'stagePrefix' in changes:
-                    self.store(job)
+                if 'stagePrefix' in changes or 'checkpointIds' in changes:
+                    self.store({k:v for k,v in job.items() if k!='workingTables'})
         def clear_check():
             # Table/column labels are transient, never written to the history.
             for k in ('checkTable','checkEstimate','checkRows','checkComputed','checkStarted'):
                 job.pop(k,None)
         status = 'done'
         try:
-            if selection:
+            if job.get('adapter')=='universal':
+                universal.execute(cfg,secrets,job['plan'],selection,self.cancel,update)
+                if job.get('published'):
+                    status='full' if job.get('fullyCompleted') else 'partial'
+            elif selection:
                 backend.execute_schema(cfg,secrets,job['plan'],selection,job['action'],self.cancel,update)
             elif 'items' not in job:
                 backend.execute(cfg,secrets,job['plan'],job['action'],self.cancel,update)
@@ -318,7 +363,10 @@ class Controller:
             meta = catalog.read()
             for key in ('src', 'dst'):
                 catalog.connector(meta, data.get(key))
-            return provider.rules(data['src'], data['dst'])
+            try:
+                return provider.rules(data['src'], data['dst'])
+            except provider.MissingScope:
+                raise Stop('REFERENCE_SCOPE') from None
         if path=='reference-update':
             try:
                 store.ensure(refresh=True)
@@ -335,11 +383,35 @@ class Controller:
                 return {'ok':True}
         secret = data.get('secrets',{})
         require(isinstance(secret,dict),'INPUT')
+        if path in ('server-test','create-database'):
+            spec,opts=provision.normalize(data)
+            with self.lock:
+                require(self.active is None,'BUSY')
+                if path=='server-test':
+                    self.server_ticket=None
+                    identity=provision.check(spec,opts,secret)
+                    token=uuid.uuid4().hex
+                    self.server_ticket=(token,opts,identity,time.monotonic())
+                    return dict(ticket=token,version=identity[0])
+                name=data.get('database')
+                ticket=self.server_ticket
+                self.server_ticket=None
+                require(ticket and ticket[:2]==(data.get('ticket'),opts) and
+                        time.monotonic()-ticket[3]<180 and name==data.get('confirmName'),'CREATE_RETEST')
+                self.ticket=None
+                return provision.create(spec,opts,secret,ticket[2],name)
         if path in ('list','test'):
             side = data.get('side')
             require(side in ('src','dst'),'INPUT')
-            return backend.probe(side,data.get('endpoint'),secret.get(side),secret.get('ca',''),path=='list')
+            result=backend.probe(side,data.get('endpoint'),secret.get(side),secret.get('ca',''),path=='list')
+            vid=data['endpoint'].get('versionId')
+            if path=='test' and vid in (-100,-200):
+                driver=catalog.connector(catalog.read(),vid)['driver']
+                result['resolvedId']=universal_plan.resolved_version(vid,driver,result['version'])
+            return result
         cfg = backend.profile(data.get('config'))
+        if path=='universal-plan':
+            return self.universal_preview(cfg,secret,data.get('includeKeyless') is True)
         if path=='inspect':
             return self.inspect(cfg,secret)
         if path=='start':

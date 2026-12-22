@@ -1,3 +1,5 @@
 # Optional live adapters. SQLite works with Python alone.
 PyMySQL>=1.1.1,<2
 pyodbc>=5.1,<6
+psycopg[binary]>=3.2,<4
+oracledb>=3,<5

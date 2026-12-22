@@ -1,17 +1,23 @@
 {
-  "description": "HeteroSync — one-way database replication research with SQL Server CDC to MySQL, SQLite journals, metadata discovery, compatibility planning and an Arabic/English console for multiple database pairs.",
+  "description": "Verified one-way database transfers across PostgreSQL, Oracle, SQL Server, MySQL and SQLite. UDMSR type mapping, coverage audits, checkpoints and an Arabic/English console. Dedicated CDC and journal routes.",
   "topics": [
     "database-replication",
     "data-synchronization",
     "change-data-capture",
+    "database-migration",
+    "data-integration",
+    "data-validation",
+    "database-metadata",
+    "schema-mapping",
+    "semantic-mapping",
+    "postgresql",
+    "oracle-database",
     "sql-server",
     "mysql",
     "sqlite",
+    "odbc",
     "python",
-    "data-integration",
-    "database-metadata",
-    "schema-mapping",
-    "data-validation",
+    "udmsr",
     "reproducible-research",
     "arabic"
   ]

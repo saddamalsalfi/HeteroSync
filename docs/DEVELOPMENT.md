@@ -37,6 +37,8 @@ The console keeps saved profiles in its existing per-user store. Do not copy an 
 
 - [Knowledge provider](../heterosync/knowledge) verifies the [UDMSR snapshot](UDMSR.md) and resolves exact version scopes. Keep the signedness checks, negative tests and private-store boundaries intact. Use `HS_UDMSR_OFFLINE=1` to run without downloads.
 
+- [Universal planner](../heterosync/universal_plan.py) resolves version scopes, reviews type pairs and binds the approved plan. [SQL adapters](../heterosync/universal_sql.py) own sessions and dialects. [Relationship planning](../heterosync/universal_relations.py) is separate from [row transfer and audit](../heterosync/universal.py) and [range readers](../heterosync/universal_parallel.py).
+- [Probes](../heterosync/desk/connections.py) and [target provisioning](../heterosync/desk/provision.py) have different permissions. Test unsupported versions, stale approvals, partial coverage and interrupted commits before extending adapters.
 - [metadata](../heterosync/metadata.py) persists discovery snapshots. [MICA](../heterosync/mica.py) compares approved snapshots and [plan](../heterosync/plan.py) records decisions and resume guards.
 - [engine](../heterosync/engine.py) checks transaction boundaries and applies changes. The [SQLite transport](../heterosync/local.py) and [CDC reader](../heterosync/cdc.py) feed that engine.
 - The [console controller](../heterosync/desk/control.py) binds an inspection to a job. An adapter must be registered in both the catalog and the implementation. Directory entries are not executable routes.
@@ -45,5 +47,7 @@ The console keeps saved profiles in its existing per-user store. Do not copy an 
 ## Packaging and release
 
 Build with `python -m pip install build` then `python -m build`. Install the wheel in a separate virtual environment, change into a new directory, and repeat the info, demo and lab commands. Verify that the wheel includes the reference seed, SQL files, report template and web resources but no workspaces.
+
+Run `python scripts/check_release.py` to check the version, documentation links and GitHub metadata in a clean source tree. Follow the [release checklist](releases/0.9.0.md#release-verification) and distinguish offline checks from the optional Docker smoke test. Do not use production data to reproduce the examples.
 
 Before tagging, check [CITATION.cff](../CITATION.cff), [changes](../CHANGELOG.md), tests and package metadata against the selected commit. Review the [repository description and topics](../.github/repository.json) separately. Preserve upstream notices. Version changes must not silently change the fingerprint used to resume a live stream.

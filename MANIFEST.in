@@ -3,7 +3,8 @@ include Start-HeteroSync.cmd requirements.txt SHA256SUMS databases/README.md
 recursive-include docs *.md *.png
 recursive-include examples *.py
 recursive-include tests *.py
-include scripts/checksums.py
+include Start-UniversalLab.cmd scripts/universal_smoke.py scripts/engine2_smoke.py
+include scripts/check_release.py scripts/checksums.py scripts/postgres_lab.py Start-PostgresLab.cmd
 include .github/repository.json
 include heterosync/reference/README.md
 prune runs

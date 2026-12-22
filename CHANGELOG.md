@@ -1,33 +1,51 @@
 # Change history
 
-## Unreleased — adaptive computed-column transfers
+## 0.9.0 — 2026-12-22 · Universal Multi-Engine Synchronization Engine 2.0
 
-- Pre-aggregate compatible average and conditional count functions by key in a single grouped query. Check REAL precision and compare sampled results before transfer. Show the source view, eligible columns and pre-aggregation progress in English and Arabic.
+[Upgrade and verification](docs/releases/0.9.0.md) · [Compare with the previous GitHub release](https://github.com/saddamalsalfi/HeteroSync/compare/v0.6.0...v0.9.0)
 
-- Detect compatible running balances, compare sampled keys, and share SQL Server window sums. Keep native-only execution and independent fresh verification available.
-- Use catalog cost, optional cached SQL function counters and observed range times for scheduling. Show rolling throughput, phase estimates, functions and advisory indexes in English and Arabic.
-- Preserve target contracts, inspection approval, staged recovery and source read-only behavior.
+### Added
 
-## 0.8.0 — computed-column-aware transfers, local preview
+- Preview and approve one-way transfers across Oracle, PostgreSQL, SQL Server, MySQL and SQLite. Probe trusted ODBC server DSNs for compatible transfers into existing tables.
+- Resolve registered Oracle and PostgreSQL major versions before looking up exact directional families in the pinned UDMSR snapshot. Separate rule matches from local conversion approvals. Reject unsafe precision changes.
+- Verify keyed inserts and optional updates; copy keyless tables to empty targets or check duplicate and NULL multiplicities against existing content. Never delete extra rows on the universal route.
+- Split eligible single-integer primary keys across bounded parallel readers. Keep one target writer. Review portable indexes and foreign keys separately.
+- Offer durable checkpoints after verified tables. Re-plan and recheck committed work before resuming. Distinguish **Fully Completed**, **Partially Completed** and **Failed** using coverage and execution state.
+- Test a target server before selecting a user database. Require separate confirmation for database creation on PostgreSQL, SQL Server and MySQL or a new SQLite file.
+- Add disposable PostgreSQL connection and transfer labs, synthetic integration exercises and Arabic/English console guidance.
+
+### Changed and fixed
+
+- Use catalog cost, optional cached SQL function counters and measured range times to schedule the specialized SQL Server → MySQL copy. Show throughput, estimates, function activity and advisory indexes.
+- Pre-aggregate eligible averages, conditional counts and running balances after compatibility and sample checks. Retain native execution and independent fresh-source verification.
+- Look up a per-user public MySQL leaf certificate only if the workspace PEM is absent. A broken or mismatched workspace certificate still fails verification. The pin is independently configured.
+
+### Compatibility
+
+The [universal route](docs/universal.md) does not start continuous replication. Prepared journal and CDC routes keep their original stream fingerprints. The catalog policy remains 0.4 and the reference stays at UDMSR 1.0.1. Earlier job records do not gain retrospective coverage guarantees.
+
+The following 0.7.x and 0.8.0 entries are **development milestones** included since v0.6.0, not separate GitHub releases.
+
+## 0.8.0 — computed-column-aware transfers
 
 - Identify runtime projections and their visible SQL function, view and table dependencies. Do not evaluate functions during catalog review.
 - Skip source projection for empty recovery stages. Recheck emptiness before the first insert. Never skip target readback.
 - Add job-local verification against captured source values for runtime computed columns, with optional fresh source verification. Keep standalone comparison independent.
 - Use smaller ranges and early fetch progress for expensive projections. Show active table names, preflight counters and timing in Arabic and English.
 
-## 0.7.2 — verified staging recovery, local only
+## 0.7.2 — verified staging recovery
 
 - Recognize a single interrupted pre-constraint staging batch and bind it to the local job history and original plan.
 - Add a separate **Verify & resume** approval in both languages. Check canonical definitions and row multisets, then insert only missing occurrences. Do not overwrite conflicting rows.
 - Keep retained tables outside new-table cleanup. Verify the full result before publishing. See [recovery boundaries](docs/schema-sync.md#verify-and-resume).
 
-## 0.7.1 — parallel local preview, unreleased
+## 0.7.1 — parallel copy and comparison
 
 - Split large integer primary-key tables by range and run independent copy and comparison processes.
 - Use an ordered row merge for single integer keys. Retain duplicate-aware digest comparison for other tables.
 - Expose worker limits, completed work units, estimated rows and throughput. Preserve the single-transaction refresh path.
 
-## 0.7.0 — local preview, unreleased
+## 0.7.0 — selected-table snapshots
 
 - Inspect one SQL Server database against an empty MySQL destination without assuming the CDC lab schema.
 - Review keys, dependencies, mappings and staged DDL in Arabic or English. Explicitly approve a table selection and target.

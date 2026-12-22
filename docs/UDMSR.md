@@ -2,12 +2,12 @@
 
 ## First launch
 
-HeteroSync 0.6.0 pins [UDMSR 1.0.1](https://doi.org/10.5281/zenodo.25432581), dataset revision 1.0, schema 1. That DOI identifies the upstream **reference**, not this software. Neither an adjacent UDMSR checkout nor a Python package installation is required.
+HeteroSync 0.9.0 pins [UDMSR 1.0.1](https://doi.org/10.5281/zenodo.25432581), dataset revision 1.0, schema 1. That DOI identifies the upstream **reference**, not this software. Neither an adjacent UDMSR checkout nor a Python package installation is required.
 
 1. `python -m heterosync desk` and `python -m heterosync.desk` check the cache when the server starts. `python -m heterosync init` checks it after creating a new private discovery catalog.
 2. With a valid cache there is no network request. Otherwise HeteroSync tries the pinned GitHub release ZIP, then its Zenodo archive. No connection profiles, customer rows or database names are sent.
 3. HeteroSync checks the archive SHA-256, reads only the SQLite member, verifies its size and SHA-256 and checks the schema, repository, revision, record counts, integrity, foreign keys, numeric contract and required version scopes. No downloaded code runs.
-4. Only verified bytes replace `runs/reference/UDMSR.sqlite`. A failed refresh preserves the existing file. If no valid reference is available, the console labels the bundled catalog and omits semantic suggestions. A previously bound plan cannot resume with a missing or changed reference.
+4. Only verified bytes replace `runs/reference/UDMSR.sqlite`. A failed refresh preserves the existing file. If no valid reference is available, the console labels the bundled catalog and omits semantic suggestions. **Universal preview** requires a verified snapshot, even for locally reviewed conversions. A previously bound plan cannot resume with a missing or changed reference.
 
 The cache belongs to the launch directory, not the application installation. GitHub, Zenodo and the reference cache are not needed to replay an existing SQLite journal. For a strictly offline launch set `HS_UDMSR_OFFLINE=1` before starting. This disables downloads including manual refresh; local installation remains available.
 
@@ -47,6 +47,10 @@ Discovery reports use exact-version type, alias, collation, encoding and keyword
 
 ## التشغيل بالعربية
 
-عند فتح الواجهة لأول مرة يبحث النظام عن نسخة موثّقة من UDMSR. إن لم يجدها يحاول تنزيل الإصدار المعتمد من GitHub ثم Zenodo. بعد التحقق يحفظه محليًا في `runs/reference/UDMSR.sqlite`. لا يُستبدل كتالوج التشغيل ولا إعدادات الاتصال. إن تعذّر التنزيل يعمل الدليل المضمّن وتبقى الاقتراحات الدلالية معطلة حتى تتوافر نسخة صحيحة.
+عند فتح الواجهة لأول مرة يبحث النظام عن نسخة موثّقة من UDMSR. إن لم يجدها يحاول تنزيل الإصدار المعتمد من GitHub ثم Zenodo. بعد التحقق يحفظه محليًا في `runs/reference/UDMSR.sqlite`. لا يُستبدل كتالوج التشغيل ولا إعدادات الاتصال. إن تعذّر التنزيل يعمل الدليل المضمّن وتبقى الاقتراحات الدلالية ومعاينة النقل العام معطّلتين حتى تتوافر نسخة صحيحة.
 
 اختر نوع المصدر والوجهة وإصداريهما، ثم **الكتالوج ← قواعد الزوج الحالي**. ابحث عن اسم النوع وافتح القاعدة للاطلاع على الشروط والمخاطر والبديل والمصدر ودرجة التحقق. هذه المعلومات استشارية ولا تفعّل المزامنة. خيار **تحديث المرجع** يعيد جلب الإصدار المعتمد دون تعديل ملفات المشروع. استخدم أمر `reference install` لاستيراد ملف محلي مطابق أو اضبط `HS_UDMSR_OFFLINE=1` لمنع التنزيل.
+
+### Console-only profiles
+
+[Connection profiles](../heterosync/connection_profiles.py) add negative, stable local IDs after the original transport policy has been checked. They are not additional CLI connector IDs. The console resolves an explicit family by engine ID, exact name, version label and scope in the verified snapshot. In Universal 2.0, Auto first resolves the connected major to one registered family, then requires one exact family scope in the verified snapshot. A generic DSN label, a missing scope or an ambiguous match cannot authorize a mapping. For example, Oracle 23ai does not inherit Oracle 19c rules. The [probes](../heterosync/desk/connections.py) never authorize a write. The [universal path](universal.md) separately checks a verified snapshot, directions, integer domains and reviewed decisions, with explicit consent for local rules. To extend them, register a new family and probe, validate inputs in the endpoint layer, add localized labels and tests, and keep any transport approval separate.

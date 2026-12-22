@@ -8,6 +8,7 @@ import sqlite3
 from heterosync.metadata import digest, source, version, record
 from ..engine import require, Stop
 from ..knowledge import provider
+from ..connection_profiles import profiles
 
 from ..paths import CATALOG, WORK_CATALOG, WORKSPACE as ROOT, ensure_writable
 
@@ -116,7 +117,8 @@ def read(path=None, directory=False):
                 routes.append(dict(r))
             instances={r['alias']:dict(r) for r in db.execute("""SELECT alias,version_id,db_name,build
                     FROM database_instances WHERE alias IN ('hs-local-sqlserver','hs-local-mysql')""")}
-            result = dict(revision=revision[0],connectors=connectors,routes=routes,instances=instances)
+            result = dict(revision=revision[0],connectors=connectors,routes=routes,instances=instances,
+                          connectionProfiles=profiles())
             if directory and not provider.directory(result):
                 rows=db.execute("""SELECT e.id,e.name,e.model_list AS model,e.dialect,
                      group_concat(v.version_label, ', ') AS versions,
@@ -132,9 +134,18 @@ def read(path=None, directory=False):
 
 def connector(catalog, vid):
     require(type(vid) is int,'VERSION')
-    item=next((item for item in catalog['connectors'] if item['id']==vid),None)
+    items = catalog.get('connectionProfiles', []) if vid < 0 else catalog['connectors']
+    item=next((item for item in items if item['id']==vid),None)
     require(item is not None,'VERSION')
     return item
+
+
+def declared_engine(engine_id):
+    """An ODBC label is a user declaration, not a driver or transport authority."""
+    require(type(engine_id) is int and 0 < engine_id <= 2147483647, 'VERSION')
+    with closing(sqlite3.connect(CATALOG.resolve().as_uri()+'?mode=ro', uri=True)) as db:
+        require(db.execute('SELECT 1 FROM database_engines WHERE id=?', (engine_id,)).fetchone(), 'VERSION')
+    return engine_id
 
 
 def route(catalog, src, dst):

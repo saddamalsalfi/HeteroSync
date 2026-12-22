@@ -1,5 +1,6 @@
 """Translate exact UDMSR scopes into HeteroSync's directory, discovery and planning model."""
 from . import store
+from ..connection_profiles import review_ids
 
 
 def directory(catalog):
@@ -18,6 +19,10 @@ def directory(catalog):
                 "SELECT count(DISTINCT name) FROM features WHERE kind='type' AND version_id=?",
                 (ids[key],),
             ).fetchone()[0]
+        review = review_ids(db)
+        for item in catalog.get("connectionProfiles", ()):
+            if item["id"] in review:
+                item["referenceVersionId"] = review[item["id"]]
         catalog["directory"] = [dict(row) for row in db.execute("""
             WITH profiles AS (
                 SELECT DISTINCT v.engine_id,v.label FROM versions v
@@ -58,12 +63,20 @@ def _rules(db, src, dst):
     return [dict(row) for row in rows]
 
 
+class MissingScope(ValueError):
+    """A connection can be tested without a matching reference scope."""
+
+
 def rules(source_id, target_id):
     data, state = store.current()
     if data is None:
         return {"reference": state, "rules": []}
     with store.connection(data) as db:
         ids = store.version_ids(db)
+        if any(isinstance(k, int) and k < 0 for k in (source_id, target_id)):
+            ids.update(review_ids(db))
+            if source_id not in ids or target_id not in ids:
+                raise MissingScope("No matching reference scope")
         if source_id not in ids or target_id not in ids:
             raise ValueError("Unknown connector")
         return {"reference": state, "rules": _rules(db, ids[source_id], ids[target_id])}

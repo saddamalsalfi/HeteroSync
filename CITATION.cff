@@ -1,26 +1,34 @@
 cff-version: 1.2.0
-message: "Please cite the software version and the exact commit used for your experiments."
+message: "Please cite the HeteroSync release and commit used. Cite the UDMSR reference separately."
 title: "HeteroSync: One-way database replication and compatibility research"
 type: software
-version: "0.8.0"
+version: "0.9.0"
+date-released: 2026-12-22
 license: MIT
 authors:
   - family-names: "Al-Slfi"
     given-names: "Saddam"
+    orcid: "https://orcid.org/0000-0002-4006-0193"
     website: "https://github.com/saddamalsalfi"
 repository-code: "https://github.com/saddamalsalfi/HeteroSync"
 abstract: >-
-  HeteroSync combines schema discovery, verified table snapshots, keyed refresh and
-  checkpointed one-way replication for a dedicated two-table schema. A bilingual
-  console manages multiple database pairs. Verified UDMSR snapshots provide
-  version-specific reference data and advisory mappings. The offline laboratory distinguishes
-  SQLite experiments, simulated inputs, metadata checks, injected failures and
-  a loopback TLS experiment from live SQL Server to MySQL operation.
+  HeteroSync is a research prototype for verified one-way database transfers.
+  Its bilingual console supports Oracle, PostgreSQL, SQL Server, MySQL and SQLite.
+  The Universal Multi-Engine Synchronization Engine 2.0 reviews directional type
+  evidence from UDMSR, reconciles keyed rows, verifies keyless snapshots and
+  reports table, column, row, index and foreign-key coverage. Continuous replay
+  is separate and restricted to prepared SQLite journals and a dedicated SQL
+  Server CDC to MySQL schema. The offline lab distinguishes experiments from
+  simulations and live-server tests.
 keywords:
-  - database replication
+  - database synchronization
+  - semantic type mapping
+  - data validation
   - change data capture
-  - metadata discovery
-  - schema compatibility
+  - database migration
+  - UDMSR
+  - PostgreSQL
+  - Oracle
   - SQL Server
   - MySQL
   - SQLite

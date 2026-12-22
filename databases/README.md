@@ -1,5 +1,7 @@
 # SQLite · HeteroSync
 
-ضع أزواج ملفات SQLite المهيأة بمحرك المشروع في مجلدات فرعية هنا. استخدم مساراً نسبياً بشرطة مائلة مثل `pair-1/source.sqlite`. لا تضع كتالوج المشروع هنا. ملفات قواعد البيانات العادية متاحة للفحص فقط.
+ضع ملفات SQLite الخاصة بك هنا، واختر مساراً نسبياً مثل `pair-1/source.sqlite`. استخدم **معاينة النقل العام** للجداول العادية. تتطلب **المزامنة المستمرة** زوجًا مجهّزًا بسجل المشروع. احتفظ بكتالوج البيانات ونسخة UDMSR خارج هذا المجلد.
 
-This directory is the console's SQLite workspace. Use subdirectories for prepared HeteroSync journal pairs. Generic SQLite databases can be tested, but replication requires a matching source and target created by `heterosync.local.setup`. Keep the metadata catalog outside this folder.
+This is the console's private SQLite workspace. Use **Universal preview** for eligible ordinary tables. Use **Inspect & continue** for journal pairs prepared by `heterosync.local.setup`. Run `python -m heterosync.demo databases/tutorial` from the project root to create a fresh example pair. Keep the catalog and UDMSR cache elsewhere. Do not commit database files.
+
+[Console guide](../docs/console.md) · [Universal transfer](../docs/universal.md)

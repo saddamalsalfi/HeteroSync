@@ -13,7 +13,7 @@ import uuid
 from . import cdc, live, live_mysql80, schema_sync
 from .engine import TABLES, FIELDS, Stop, require, normalized, reconcile, retry, check_mark
 from .paths import LOCAL_RUN as OUT
-from .desk import catalog, files
+from .desk import catalog, connections, files
 
 MACHINE = os.environ.get('COMPUTERNAME', 'localhost')
 LOCAL = {'localhost', '127.0.0.1', MACHINE.lower()}
@@ -65,10 +65,13 @@ def bounded(n, lo, hi):
 
 
 def db_name(name, driver):
-    value=field(name, {'sqlite':500,'sqlserver':128,'mysql':64}[driver])
+    value=field(name, {'sqlite':500,'sqlserver':128,'mysql':64,
+                       'postgresql':63,'oracle':255,'odbc':32}[driver])
     require(value.lower() not in SYSTEM.get(driver,set()),'SYSTEM_DB')
     if driver=='sqlite':
         files.path(value)
+    if driver in connections.PROBES:
+        return connections.database(value, driver)
     return value
 
 
@@ -78,12 +81,25 @@ def endpoint(side, data, listing=False, meta=None):
     spec=catalog.connector(meta,data.get('versionId',defaults(meta)[side]['versionId']))
     mode = data.get('mode')
     require(mode in spec['modes'], 'INPUT')
-    db = '' if listing else db_name(data.get('db'),spec['driver'])
+    driver = spec['driver']
+    name = data.get('db')
+    if listing and driver == 'postgresql' and not name:
+        name = 'postgres'
+    db = '' if listing and driver not in ('oracle','postgresql') else db_name(name,driver)
+    if driver == 'odbc':
+        user = '' if mode == 'dsn' or listing else field(data.get('user'))
+        opts = dict(host='',port=None,user=user,mode=mode,db=db,versionId=spec['id'])
+        if data.get('declaredEngine') is not None:
+            opts['declaredEngine'] = catalog.declared_engine(data['declaredEngine'])
+        return opts
     if spec['driver']=='sqlite':
         return dict(host='databases/',port=None,user='',mode='file',db=db,versionId=spec['id'])
     host = field(data.get('host'), 253)
     require(re.fullmatch(r'[A-Za-z0-9_.-]+', host), 'HOST')
     port = bounded(data.get('port'), 1, 65535)
+    if mode == 'loopback':
+        require(host.lower() in ('localhost','127.0.0.1'), 'LOOPBACK')
+        host = '127.0.0.1'
     if mode in ('windows', 'local'):
         require(host.lower() in LOCAL, 'LOCAL_ONLY')
     if mode == 'pin':
@@ -107,6 +123,7 @@ def profile(data):
     extra=data.get('links',[])
     require(isinstance(extra,list) and len(extra)<32,'PAIR_LIMIT')
     drivers={s:catalog.connector(meta,cfg[s]['versionId'])['driver'] for s in ('src','dst')}
+    require(not extra or all(cfg[s]['mode']!='dsnlogin' for s in drivers), 'DSN_SINGLE')
     seen={s:{cfg[s]['db'].casefold()} for s in drivers}
     epochs={cfg['epoch']}
     for row in extra:
@@ -294,6 +311,10 @@ def probe(side, data, secret, ca='', listing=False):
         result=files.probe(opts['db'])
         check_build(spec,result['version'])
         return result
+    if spec.get('connectionOnly'):
+        needs_secret = opts['mode']!='dsn' and not (listing and spec['driver']=='odbc')
+        return connections.probe(spec,opts,password(secret) if needs_secret else None,listing)
+    require(spec['driver'] in ('sqlserver','mysql'),'VERSION')
     sql=spec['driver']=='sqlserver'
     db = source(opts, secret) if sql else target(opts, secret, ca)
     with closing(db), closing(db.cursor()) as c:

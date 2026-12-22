@@ -2,16 +2,19 @@
   <img src="heterosync/desk/web/mark.svg" width="68" alt="">
 </p>
 <h1 align="center">HeteroSync</h1>
-<p align="center"><strong>Inspect the schema. Replay the changes. Verify the replica.</strong></p>
+<p align="center"><strong>Review the mapping. Transfer the rows. See exactly what was verified.</strong></p>
 <p align="center">
-  <a href="https://github.com/saddamalsalfi/HeteroSync/actions/workflows/verify.yml"><img src="https://github.com/saddamalsalfi/HeteroSync/actions/workflows/verify.yml/badge.svg" alt="Verify HeteroSync"></a>
-  <a href="https://doi.org/10.5281/zenodo.25433615"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25433615.svg" alt="HeteroSync 0.6.0 DOI: 10.5281/zenodo.25433615"></a>
+  <a href="https://github.com/saddamalsalfi/HeteroSync/releases/tag/v0.9.0"><strong>v0.9.0</strong></a> ·
+  <a href="https://github.com/saddamalsalfi/HeteroSync/actions/workflows/verify.yml"><img src="https://github.com/saddamalsalfi/HeteroSync/actions/workflows/verify.yml/badge.svg?branch=main" alt="Verify HeteroSync"></a>
+  <a href="https://doi.org/10.5281/zenodo.25433614"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25433614.svg" alt="HeteroSync concept DOI, all versions"></a>
   · <a href="pyproject.toml">Python 3.12+</a>
   · <a href="LICENSE">MIT</a>
   · <a href="docs/guide.ar.md">الدليل العربي</a>
 </p>
 <p align="center">
   <a href="#try-it-offline">Quick start</a> ·
+  <a href="docs/releases/0.9.0.md">Upgrade</a> ·
+  <a href="docs/universal.md">Universal 2.0</a> ·
   <a href="docs/console.md">Console</a> ·
   <a href="docs/UDMSR.md">UDMSR integration</a> ·
   <a href="#reproduce-the-lab">Research lab</a> ·
@@ -19,22 +22,28 @@
   <a href="CITATION.cff">Cite</a>
 </p>
 
-**HeteroSync** is a research prototype for one-way database synchronization. It separates three questions: what the source contains, which differences need review, and whether the replica matches the source after a change. The Arabic and English console manages up to **32 pairs per profile**.
+**HeteroSync** is a research prototype for one-way database synchronization. Its Arabic and English console previews the schema, flags risky type conversions and reports which tables, columns, rows and relationships were verified. Save up to **32 pairs** per profile. Review one pair at a time for a universal transfer.
 
-| Source | Destination | What runs |
+**New in [HeteroSync 0.9.0](docs/releases/0.9.0.md):** the **Universal Multi-Engine Synchronization Engine 2.0** supports keyed reconciliation, duplicate-aware keyless snapshots, parallel reads, optional index and foreign-key creation, and recovery at verified table boundaries. The application version, engine revision and [UDMSR 1.0.1](docs/UDMSR.md) reference version are independent.
+
+## Choose a workflow
+
+| Goal | Console path | Contract |
 | --- | --- | --- |
-| SQLite 3 | SQLite 3 | Local journal replay and reconciliation on prepared pairs |
-| SQL Server 2022 | MySQL 8.4 or 8.0.43 | [Schema preview, selected tables, verified snapshot and keyed refresh](docs/schema-sync.md) |
-| SQL Server 2022 | MySQL 8.4 or 8.0.43 | Change Data Capture (CDC) for the dedicated parent–child schema |
-| Other catalog entries | — | Reference information only; not additional replication adapters |
+| Transfer ordinary tables across supported databases | **Universal preview** | [One-way transfer](docs/universal.md) between Oracle, PostgreSQL, SQL Server, MySQL and SQLite. Updates require approval. Extra rows are never deleted. |
+| Try another SQL engine | **Catalog → ODBC** | A trusted, compatible transactional server DSN and pre-created targets. Unknown structure coverage prevents a full result. |
+| Build or refresh a managed MySQL replica | **Inspect & continue** | [SQL Server 2022 → MySQL 8.4 or 8.0.43](docs/schema-sync.md). Staged snapshot, recovery and keyed refresh. Refresh can apply deletes. |
+| Replay changes continuously | **Inspect & continue → Continuous sync** | Only initialized [SQLite journal pairs](databases/README.md) or [SQL Server CDC → MySQL](docs/live.md) for `hs_parent` and `hs_child` together. Deletions propagate. |
 
-**0.8.0 · local preview.** Choose one SQL Server → empty MySQL pair and use **Inspect & continue**. Review columns, estimated rows, foreign keys and proposed DDL before approving any write. This path needs no CDC and never modifies the source. A refresh scans the full selection and applies changes to keyed tables only. It is not a continuous replication stream.
+A directory entry is not an executable adapter. A successful connection test does not approve a transfer. **Pause external writes and schema changes** for the entire snapshot and verification. Back up the target before use.
 
-The dedicated CDC and SQLite transports still copy **`hs_parent` and `hs_child` together**. The source owns the replica, including deletions. Independent target writes are not merged.
+### Read the result
 
-An interrupted initial copy may qualify for [Verify & resume](docs/schema-sync.md#verify-and-resume). Recovery requires explicit approval and inserts only missing rows.
-
-For computed columns, [review dependencies and choose how to verify values](docs/schema-sync.md#computed-columns) before approving a copy, resume or refresh.
+| Universal job | Interpretation |
+| --- | --- |
+| 🟢 **Fully Completed** | All visible source tables, columns and rows verified; discovered indexes and foreign keys covered; no extra rows in transferred tables. This does not imply a UDMSR rule for every column. |
+| 🟠 **Partially Completed** | Approved work finished, but coverage has gaps. Check exclusions, extra rows and structures in **Job details**. |
+| 🔴 **Failed** | Execution hit an error. Inspect the commit state and checkpoints before retrying. Stopped and interrupted jobs remain distinct. |
 
 ## Try it offline
 
@@ -53,6 +62,23 @@ In the console choose **SQLite 3** on both sides. Browse to `tutorial/source.sql
 [![HeteroSync connection settings with independent source and target selectors](docs/assets/console-en.png)](docs/console.md)
 
 [Arabic console preview](docs/assets/console-ar.png) · [Multiple pairs, profiles and job controls](docs/console.md)
+
+### Trying another database
+
+Install optional drivers with `python -m pip install -r requirements.txt`. SQL Server also needs Microsoft ODBC Driver 18. Restart the console. For a disposable PostgreSQL 16 lab, run Docker with the `postgres:16-alpine` image available locally:
+
+| Launcher | Use | Loopback endpoint |
+| --- | --- | --- |
+| [Start-PostgresLab.cmd](Start-PostgresLab.cmd) | Test login and browsing as `hs_reader` | `127.0.0.1:55432/hs_lab` |
+| [Start-UniversalLab.cmd](Start-UniversalLab.cmd) | Transfer synthetic data as `hs_writer` | `127.0.0.1:55433/hs_transfer` |
+
+Use a temporary password and keep the lab window open. **Closing the lab discards its data.** For a first transfer:
+
+1. Confirm the [verified UDMSR cache](docs/UDMSR.md) with `python -m heterosync reference status`. Universal preview requires it.
+2. Select **+ → Transfer lab · SQLite → PostgreSQL**, choose a source file under `databases/` and test both connections. To provision a separate empty destination, use **Target engine → Test server → Create database** first.
+3. Choose **Universal preview**, select parent tables before children and review conversions, proposed DDL and exclusions. Approve only the requested changes. Check **Activity log → Job details** after the run.
+
+See the [operator guide](docs/universal.md) for the read-only preview, approvals, recovery and a self-contained [round-trip test](scripts/engine2_smoke.py). For Oracle and DSNs, see [connection profiles](docs/console.md#connection-profiles).
 
 ## Verified metadata from UDMSR
 
@@ -80,7 +106,7 @@ python -m heterosync.metadata report 1 runs/review.json
 
 Run `init` **once**. It copies the [catalog seed](heterosync/reference/README.md) into `runs/catalog.sqlite` without overwriting existing work. Replace `1` with the actual scan ID. A planner decision does not authorize replication. See [discovery and planning](docs/planning.md).
 
-For live connections, install the [optional drivers](requirements.txt) and Microsoft ODBC Driver 18 for SQL Server. Read the [live setup and recovery notes](docs/live.md) before preparing **new, isolated databases**. The console does not create tables. Preserve the original stream identifier when resuming.
+For live connections, install the [optional drivers](requirements.txt) and Microsoft ODBC Driver 18 for SQL Server. Read the [live setup and recovery notes](docs/live.md) before preparing **new, isolated databases**. Connection tests do not create tables. Schema and universal transfers require explicit approval. Preserve the original stream identifier when resuming.
 
 ## Reproduce the lab
 
@@ -108,9 +134,9 @@ The [25 cases](heterosync/cases.json) comprise 16 SQLite experiments, four simul
 
 ## Research and contribution
 
-> Al-Slfi, S. (2026). *HeteroSync: One-way database replication and compatibility research* (v0.6.0) [Software]. Zenodo. [https://doi.org/10.5281/zenodo.25433615](https://doi.org/10.5281/zenodo.25433615)
+> Al-Slfi, S. (2026). *HeteroSync: One-way database replication and compatibility research* (v0.9.0) [Software]. [GitHub release](https://github.com/saddamalsalfi/HeteroSync/releases/tag/v0.9.0).
 
-The badge and version DOI above identify [archived v0.6.0](https://github.com/saddamalsalfi/HeteroSync/releases/tag/v0.6.0), not this local preview. The [concept DOI](https://doi.org/10.5281/zenodo.25433614) identifies HeteroSync across versions. Cite the UDMSR snapshot separately if you used it.
+The [concept DOI](https://doi.org/10.5281/zenodo.25433614) covers all HeteroSync releases. For reproducibility, use the version DOI from the corresponding Zenodo record when available. [10.5281/zenodo.25433615](https://doi.org/10.5281/zenodo.25433615) identifies **v0.6.0 only**. Cite UDMSR separately.
 
 Created by [Saddam Al-Slfi](AUTHORS.md). Use [CITATION.cff](CITATION.cff) and record the commit, software version, catalog revision and test environment. [UDMSR](https://github.com/saddamalsalfi/UDMSR) is the separate metadata research repository. Its [archived release](https://doi.org/10.5281/zenodo.25432581) is **not** a DOI for HeteroSync or a replacement for its runtime catalog.
 

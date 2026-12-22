@@ -30,6 +30,7 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Verify catalog and console assets
         run: |
+          python scripts/check_release.py
           python scripts/checksums.py
           node --check heterosync/desk/web/app.js
           python -m heterosync info

@@ -1,6 +1,6 @@
 # Selected table snapshots and keyed refresh
 
-Local preview in 0.8.0. This path is independent of the two-table CDC and SQLite contracts. It supports SQL Server 2022 → MySQL 8.0.43 or 8.4 in the [console](console.md). It is **not** a continuous change feed.
+Choose **Inspect & continue** for this specialized workflow, not [Universal preview](universal.md). This path is independent of the two-table CDC and SQLite contracts. It supports SQL Server 2022 → MySQL 8.0.43 or 8.4 in the [console](console.md). It is **not** a continuous change feed.
 
 ## Review first
 
