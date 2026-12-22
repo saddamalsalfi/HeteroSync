@@ -259,6 +259,11 @@ summary{padding:14px}summary small{display:none}.profileBox select{width:calc(10
 .speedLine{display:flex;flex-wrap:wrap;gap:10px 30px;margin-block:16px;color:#425974;font-size:.95em}
 .speedLine strong{color:#006d62;margin-inline-start:6px;font-variant-numeric:tabular-nums}
 #computedOptions label+small{display:block;margin-block:6px 14px}
+.stageName{white-space:normal;overflow-wrap:anywhere}
+.fkBatch{padding-block:10px;border-block-start:1px solid #d3e2ff}
+.fkBatch .line{flex-wrap:wrap;gap:6px}
+.fkPair{font-size:.92em;display:flex;gap:6px 14px;flex-wrap:wrap;margin-top:6px;overflow-wrap:anywhere}
+.fkPair bdi:first-child{font-weight:600;color:#006d62}
 .calcInfo p{margin-block:6px;line-height:1.6}
 .planGrid .calcTag{color:#3056bf}
 #computedOptions:not([hidden]){display:grid;grid-template-columns:minmax(12rem,1fr) 2fr;align-items:center;gap:16px}

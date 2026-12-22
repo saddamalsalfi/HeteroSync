@@ -37,6 +37,7 @@ class Part:
     low: int | None = None
     high: int | None = None
     expected: tuple | None = None
+    preflight: bool = False
 
     def predicate(self, quote):
         if self.low is None and self.high is None:
@@ -54,7 +55,7 @@ class Part:
 
 def divide(src,t,workers):
     key = integer_key(t)
-    if t.get('useWindow') or t.get('useGroup'):
+    if t.get('useWindow') or t.get('useGroup') or t.get('useLookup'):
         return [Part(t)]
     weighted = min(8,max(1,adaptive.weight(t)//4))
     threshold = 4096//weighted if t.get('evaluation',{}).get('runtime') else PART_ROWS
@@ -144,6 +145,11 @@ def _execute(part,name,cap,writing):
                 nonlocal scanned
                 progress(snapshot=n-scanned)
                 scanned = n
+            if part.preflight:
+                # Only fixed-size range evidence and counts leave this worker.
+                evidence = {}
+                row = verify(src,dst,part.table,name,cap,token,part,on_read=on_read,capture=evidence)
+                return row,evidence
             return verify(src,dst,part.table,name,cap,token,part,on_read=on_read)
     except Cancelled:
         raise
@@ -237,5 +243,5 @@ def dispatch(tasks,workers,session,stop,progress,names,cap,local,receive,prepare
                 for job in live:
                     job.cancel()
     finally:
-        progress(workingTables=[],candidateFunctions=[],windowColumns=[],groupColumns=[],observedFunctions=[])
+        progress(workingTables=[],candidateFunctions=[],windowColumns=[],groupColumns=[],lookupColumns=[],observedFunctions=[])
         progress(activeWorkers=0)

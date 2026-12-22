@@ -38,7 +38,11 @@ def error_code(exc):
         return 'DATABASE'
     if n in (1142, '42000'):
         return 'PERMISSION'
-    if n in (2003, '08001','HYT00', '08S01') or isinstance(exc,OSError):
+    if n in (2006,2013,2055):
+        return 'MYSQL_LOST'
+    if n in ('HYT00','HYT01'):
+        return 'ODBC_TIMEOUT'
+    if n in (2003, '08001', '08S01') or isinstance(exc,OSError):
         return 'CONNECT'
     if isinstance(exc,(ValueError,TypeError,KeyError)):
         return 'INPUT'
@@ -288,7 +292,7 @@ class Controller:
                     self.store({k:v for k,v in job.items() if k!='workingTables'})
         def clear_check():
             # Table/column labels are transient, never written to the history.
-            for k in ('checkTable','checkEstimate','checkRows','checkComputed','checkStarted'):
+            for k in ('checkTable','checkEstimate','checkRows','checkComputed','checkStarted','checkParallel'):
                 job.pop(k,None)
         status = 'done'
         try:
@@ -338,9 +342,12 @@ class Controller:
             secrets.clear()
             with self.lock:
                 job.pop('stopping',None)
+                if status=='failed' and job.get('phase')=='recover' and job.get('checkTable'):
+                    # Store position, never the table/column labels or driver strings.
+                    job.update(failedCheck=job['completed']+1,failedCheckRows=job.get('checkRows',0))
                 clear_check()
                 self.rate = None
-                for field in ('candidateFunctions','observedFunctions','windowColumns','groupColumns','workingTables'):
+                for field in ('candidateFunctions','observedFunctions','windowColumns','groupColumns','lookupColumns','workingTables','fkActive'):
                     job.pop(field,None)
                 job.pop('workStarted',None)
                 job.update(status=status,ended=now(),phase='ended',ms=round((time.monotonic()-start)*1000))

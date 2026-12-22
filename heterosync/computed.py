@@ -112,19 +112,21 @@ def cost_hints(src,tables):
 
 def activate(src,tables,stop,progress):
     """Only after authorization and plan revalidation. Never write during this check."""
-    accepted = grouped = rejected = samples = 0
+    accepted = grouped = joined = rejected = samples = 0
     for t in tables:
         e = t.get('evaluation',{})
         t.pop('useWindow',None)
         t.pop('useGroup',None)
+        t.pop('useLookup',None)
+        lookup = bool(e.get('lookups'))
         group = bool(e.get('aggregates'))
-        if not (group or e.get('balances')):
+        if not (lookup or group or e.get('balances')):
             continue
         check(stop)
         progress(phase='probe',workingTables=[t['schema']+'.'+t['name']],
-                 candidateFunctions=functions(t),windowColumns=[],groupColumns=[])
+                 candidateFunctions=functions(t),windowColumns=[],groupColumns=[],lookupColumns=[])
         try:
-            n = window_projection.probe(src,t,stop,grouped=group)
+            n = window_projection.probe(src,t,stop,grouped=group,lookup=lookup)
         except Exception as exc:
             # Driver errors in this optional SELECT may indicate missing SELECT
             # permissions on a dependency. Do not suppress cancellation or bugs.
@@ -134,15 +136,16 @@ def activate(src,tables,stop,progress):
             n = 0
         check(stop)
         if n:
-            t['useGroup' if group else 'useWindow'] = True
+            t['useLookup' if lookup else 'useGroup' if group else 'useWindow'] = True
+            joined += int(lookup)
             grouped += int(group)
-            accepted += int(not group)
+            accepted += int(not (lookup or group))
             samples += n
         else:
             rejected += 1
-        progress(windowTables=accepted,groupTables=grouped,nativeFallbacks=rejected,probeRows=samples)
-    if accepted or grouped or rejected:
-        progress(workingTables=[],candidateFunctions=[],windowColumns=[],groupColumns=[])
+        progress(windowTables=accepted,groupTables=grouped,lookupTables=joined,nativeFallbacks=rejected,probeRows=samples)
+    if accepted or grouped or joined or rejected:
+        progress(workingTables=[],candidateFunctions=[],windowColumns=[],groupColumns=[],lookupColumns=[])
 
 
 def functions(t):
@@ -150,6 +153,8 @@ def functions(t):
     projected = e.get('balances',{}) if t.get('useWindow') else {}
     if t.get('useGroup'):
         projected = e['aggregates']
+    if t.get('useLookup'):
+        projected = e['lookups']
     return sorted({f for col,items in e.get('functions',{}).items()
                    if col not in projected for f in items})
 

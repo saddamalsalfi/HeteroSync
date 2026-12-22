@@ -1,13 +1,14 @@
 """One-shot SQL Server snapshots and verified key-based refresh; never writes to the source."""
 from contextlib import closing, contextmanager
 from datetime import datetime
+from itertools import chain
 from decimal import Decimal
 import hashlib
 import sqlite3
 import uuid
 
 from .engine import Stop, require
-from . import adaptive, computed, group_projection, stage_review, window_projection
+from . import adaptive, computed, foreign_keys, group_projection, lookup_projection, stage_review, streams, window_projection
 from .knowledge import provider
 from .schema_parallel import (Cancelled, Part, check, dispatch, divide, integer_key, schedule)
 from .schema_plan import (MARKER, PREFIX, compile_plan, constraints, create_sql, digest,
@@ -41,7 +42,10 @@ def target_state(c, tables, origin):
         group = stage_review.inspect(c,current,tables)
         if group:
             return 'staged', [], dict(existing=len(current),group=group)
-        return 'unmanaged', [], {'existing':len(current)}
+        diff = {'existing':len(current)}
+        if any(name.lower().startswith(PREFIX) for name in current):
+            diff['stageNames'] = True
+        return 'unmanaged', [], diff
     c.execute("""SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema=DATABASE()""")
     if c.fetchone()[0]:
         return 'drift', [], {'triggers':True}
@@ -126,20 +130,26 @@ def batches(cur, cap, stop):
 
 
 def source_rows(src, t, cap, stop, part=None, key=None):
-    if t.get('useWindow') or t.get('useGroup'):
+    if t.get('useWindow') or t.get('useGroup') or t.get('useLookup'):
         # Do not reset a running total or repeat a full aggregation per range.
         render = group_projection.statement if t.get('useGroup') else window_projection.statement
+        if t.get('useLookup'):
+            render = lookup_projection.statement
         require(not part or (part.low is None and part.high is None),'SCHEMA_PARITY')
         check(stop)
-        with closing(src.cursor()) as c:
+        with streams.reader(src.cursor()) as c:
             c.execute(render(t,ordered=bool(key)))
-            yield from batches(c,cap,stop)
+            for rows in batches(c,cap,stop):
+                if t.get('useLookup'):
+                    require(all(row[-1]==0 for row in rows),'LOOKUP_CHANGED')
+                    rows = [row[:-1] for row in rows]
+                yield rows
         return
     fields = ','.join(projection(c) for c in t['columns'])
     suffix = part.predicate(ms) if part else ''
     if key:
         suffix += ' ORDER BY '+ms(key)
-    with closing(src.cursor()) as c:
+    with streams.reader(src.cursor()) as c:
         c.execute('SELECT '+fields+' FROM '+ms(t['schema'])+'.'+ms(t['name'])+suffix)
         if t.get('evaluation',{}).get('runtime'):
             # Let the first batch report progress early for costly projections.
@@ -153,24 +163,25 @@ def source_rows(src, t, cap, stop, part=None, key=None):
 
 
 def load(src, c, t, name, cap, stop, progress, part=None):
-    if not t.get('snapshotCheck'):
-        insert_batches(c,t,name,source_rows(src,t,cap,stop,part),progress)
-        return None
-    with closing(computed.Evidence(t,stop)) as proof:
-        def captured():
-            for block in source_rows(src,t,cap,stop,part,integer_key(t)):
-                proof.add(block)
-                yield block
-        insert_batches(c,t,name,captured(),progress)
-        return proof.finish()
+    capture = t.get('snapshotCheck')
+    key = integer_key(t) if capture else None
+    with closing(source_rows(src,t,cap,stop,part,key)) as blocks:
+        if not capture:
+            insert_batches(c,t,name,blocks,progress)
+            return None
+        with closing(computed.Evidence(t,stop)) as proof:
+            insert_batches(c,t,name,blocks,progress,proof)
+            return proof.finish()
 
 
-def insert_batches(c,t,name,blocks,progress):
+def insert_batches(c,t,name,blocks,progress,proof=None):
     added = 0
     columns = names_sql(x['name'] for x in t['columns'])
     sql = ('INSERT INTO '+my(name)+' ('+columns+')').replace('%','%%')
     sql += ' VALUES ('+','.join(['%s']*len(t['columns']))+')'
     for rows in blocks:
+        if proof is not None:
+            proof.add(rows)
         c.executemany(sql,[tuple(row) for row in rows])
         added += len(rows)
         progress(snapshot=len(rows),batches=1)
@@ -244,13 +255,12 @@ def merge_rows(left,right,index):
 
 
 def verify(src,dst,t,name,cap,stop,part=None,on_read=None,capture=None):
-    from pymysql.cursors import SSCursor
     if part is not None and part.expected is not None:
         # Read the actual MySQL rows after all writes, never infer from insert counts.
         key = integer_key(t)
         fields = names_sql(col['name'] for col in t['columns'])
         suffix = part.predicate(my)+(' ORDER BY '+my(key) if key else '')
-        with closing(dst.cursor(SSCursor)) as stream, closing(computed.Evidence(t,stop)) as proof:
+        with streams.mysql_stream(dst) as stream, closing(computed.Evidence(t,stop)) as proof:
             stream.execute('SELECT '+fields+' FROM '+my(name)+suffix)
             for block in batches(stream,cap,stop):
                 proof.add(block)
@@ -266,36 +276,67 @@ def verify(src,dst,t,name,cap,stop,part=None,on_read=None,capture=None):
     return compare_rows(src,dst,t,name,cap,stop,part,on_read,None)
 
 
+def target_pages(dst,t,name,key,part,cap,stop):
+    """Release every buffered page before waiting for slow SQL Server rows.
+
+    The full original half-open range is scanned, even for an empty source.
+    A unique integer key permits strict seeks without offsets or sentinels.
+    """
+    columns = [c['name'] for c in t['columns']]
+    index = columns.index(key)
+    bounded = part.predicate(my)
+    size = min(cap,16 if any(c.get('mysql') in ('LONGBLOB','LONGTEXT')
+                            for c in t['columns']) else 1000)
+    require(size>0,'RANGE')
+    select = 'SELECT '+names_sql(columns)+' FROM '+my(name)+bounded
+    order_by = ' ORDER BY '+my(key)+' LIMIT '+str(int(size))
+    last = None
+    while True:
+        check(stop)
+        seek = '' if last is None else (' AND ' if bounded else ' WHERE ')+my(key)+'>'+str(last)
+        with streams.reader(dst.cursor()) as cursor:
+            cursor.execute(select+seek+order_by)
+            page = cursor.fetchall()
+        check(stop)
+        for row in page:
+            value = int(row[index])
+            require(last is None or value>last,'SCHEMA_PARITY')
+            last = value
+            yield row
+        if len(page)<size:
+            return
+
+
 def compare_rows(src,dst,t,name,cap,stop,part,on_read,proof):
-    from pymysql.cursors import SSCursor
     fields = [x['name'] for x in t['columns']]
     key = integer_key(t)
     def source_blocks():
         read = 0
-        for block in source_rows(src,t,cap,stop,part,key):
-            if proof is not None:
-                proof.add(block)
-            read += len(block)
-            if on_read is not None:
-                on_read(read)
-            yield block
+        with closing(source_rows(src,t,cap,stop,part,key)) as source:
+            for block in source:
+                if proof is not None:
+                    proof.add(block)
+                read += len(block)
+                if on_read is not None:
+                    on_read(read)
+                yield block
     if key:
         part = part or Part(t)
-        with closing(dst.cursor(SSCursor)) as stream:
-            stream.execute('SELECT '+names_sql(fields)+' FROM '+my(name)+part.predicate(my)+
-                           ' ORDER BY '+my(key))
-            left = (r for block in source_blocks() for r in block)
-            right = (r for block in batches(stream,cap,stop) for r in block)
-            with closing(left), closing(right):
-                return merge_rows(left,right,fields.index(key))
+        with closing(source_blocks()) as left, closing(target_pages(dst,t,name,key,part,cap,stop)) as right:
+            return merge_rows(chain.from_iterable(left),right,fields.index(key))
+
+    # Keyless/composite comparison consumes the source fully before opening
+    # the target stream. Own the outer generator even if digesting fails.
     def blocks():
-        for rows in source_blocks():
-            yield 1,rows
-        with closing(dst.cursor(SSCursor)) as stream:
+        with closing(source_blocks()) as source:
+            for rows in source:
+                yield 1,rows
+        with streams.mysql_stream(dst) as stream:
             stream.execute('SELECT '+names_sql(fields)+' FROM '+my(name))
             for rows in batches(stream,cap,stop):
                 yield -1,rows
-    return differences(blocks(),[fields.index(k) for k in t['pk']])
+    with closing(blocks()) as inputs:
+        return differences(inputs,[fields.index(k) for k in t['pk']])
 
 
 def parity(src,dst,tables,names,cap,stop,progress,strict,pool=None,evidence=None):
@@ -309,10 +350,10 @@ def parity(src,dst,tables,names,cap,stop,progress,strict,pool=None,evidence=None
     # Fresh verification must remain an independent read of the original UDFs.
     reads = []
     for part in tasks:
-        if part.expected is None and (part.table.get('useWindow') or part.table.get('useGroup')):
+        if part.expected is None and any(part.table.get(k) for k in ('useWindow','useGroup','useLookup')):
             check(stop)
             require(part.low is None and part.high is None,'SCHEMA_PARITY')
-            reads.extend(divide(src,dict(part.table,useWindow=False,useGroup=False),workers))
+            reads.extend(divide(src,dict(part.table,useWindow=False,useGroup=False,useLookup=False),workers))
         else:
             reads.append(part)
     tasks = reads
@@ -365,23 +406,25 @@ def transfer_part(src,dst,part,name,cap,stop,progress):
             dst.commit()
             return proof
         except BaseException:
-            dst.rollback()
+            streams.rollback(dst)
             raise
 
 
-def bootstrap(src,dst,c,plan,tables,cap,stop,progress,pool=None):
+def bootstrap(src,dst,c,plan,tables,cap,stop,progress,pool=None,fk_sessions=None):
     group = plan['diff']['group'] if plan.get('state')=='staged' else {}
     prefix = group.get('prefix') or PREFIX+uuid.uuid4().hex[:16]+'_'
     objects = set(group.get('objects',[]))
+    installed = group.get('installed',[])
     progress(stagePrefix=prefix)
     names = {t['id']:prefix+str(t['id']) for t in tables}
     aliases = {names[t['id']]:t['target'] for t in tables}
-    with staging(c) as (created, foreign_keys):
+    with staging(c) as (created, _):
         tasks,workers,session = pool or ([Part(t) for t in tables],1,None)
         finished,empty,rechecked = set(),set(),set()
         evidence = {}
         if objects:
-            empty,added = stage_review.recover(src,dst,c,tables,names,objects,cap,stop,progress,evidence)
+            empty,added = stage_review.recover(src,dst,c,tables,names,objects,cap,stop,progress,
+                                              evidence,installed,pool)
             finished = objects-set(empty)
             tasks = [part for part in tasks if part.table['id'] not in finished]
         progress(phase='copy',completed=len(finished))
@@ -410,14 +453,10 @@ def bootstrap(src,dst,c,plan,tables,cap,stop,progress,pool=None):
         if tasks:
             dispatch(tasks,workers,session,stop,copy_progress,names,cap,local,remember,prepare,
                      observe=adaptive.WorkerObserver(src))
-        progress(phase='constraints',completed=0,partsDone=0,partsTotal=0)
-        for i,t in enumerate(tables,1):
-            check(stop)
-            for key,stmt in zip(t['fks'],constraints(t,names),strict=True):
-                check(stop)
-                c.execute(stmt)
-                foreign_keys.append((names[t['id']], 'fk_hs_'+str(key['id'])))
-            progress(completed=i)
+        # From this boundary on, full stages survive interruption. Never drop or
+        # re-add a successful constraint merely because another batch failed.
+        created.clear()
+        foreign_keys.install(c,tables,names,installed,workers,fk_sessions,stop,progress)
         result = parity(src,dst,tables,names,cap,stop,progress,True,pool,evidence)
         if objects:
             recovered = sum(result[t['target']]['matched'] for t in tables if t['id'] in empty)
@@ -432,11 +471,10 @@ def bootstrap(src,dst,c,plan,tables,cap,stop,progress,pool=None):
             c.execute('INSERT INTO '+my(marker)+' VALUES (%s,%s,%s,%s)',
                       (t['id'],plan['origin'],t['contract'],ddl))
         aliases[marker] = MARKER
-        require(set(inventory(c))==set(created)|{names[i] for i in objects}, 'REPLAN')
+        require(set(inventory(c))==set(names.values())|{marker}, 'REPLAN')
         check(stop)
         c.execute('RENAME TABLE '+', '.join(my(a)+' TO '+my(b) for a,b in aliases.items()))
         created.clear()
-        foreign_keys.clear()
         progress(parity=result,commits=1,cycles=1,published=True)
 
 
@@ -497,12 +535,12 @@ def managed(src,dst,c,tables,action,cap,stop,progress):
         dst.commit()
         progress(parity=result,commits=int(refresh),events=events,cycles=1,published=refresh)
     except BaseException:
-        dst.rollback()
+        streams.rollback(dst)
         raise
     # The caller closes this dedicated connection, releasing all temporary tables.
 
 
-def run(src,dst,cfg,expected,ids,action,stop,progress,sessions=None):
+def run(src,dst,cfg,expected,ids,action,stop,progress,sessions=None,fk_sessions=None):
     with closing(dst.cursor()) as c:
         c.execute("SELECT GET_LOCK(CONCAT('hs:',LEFT(SHA2(DATABASE(),256),48)),0)")
         require(c.fetchone()[0]==1,'BUSY')
@@ -525,7 +563,12 @@ def run(src,dst,cfg,expected,ids,action,stop,progress,sessions=None):
                 tasks = schedule(src,tables,workers,stop)
                 pool = tasks,workers,(sessions,plan['origin'])
             if action in ('bootstrap','resume'):
-                bootstrap(src,dst,c,plan,tables,cap,stop,progress,pool)
+                if fk_sessions is None and sessions:
+                    @contextmanager
+                    def fk_sessions():
+                        with sessions() as (_,connection,_version):
+                            yield connection
+                bootstrap(src,dst,c,plan,tables,cap,stop,progress,pool,fk_sessions)
             elif action=='compare' and pool:
                 names = {t['id']:t['target'] for t in tables}
                 result = parity(src,dst,tables,names,cap,stop,progress,False,pool)

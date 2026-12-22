@@ -263,7 +263,7 @@ def pinned_context():
         raise Stop('PIN_CERT') from exc
 
 
-def target(opts, secret, ca=''):
+def target(opts, secret, ca='', *, read_timeout=70):
     import pymysql
     from pymysql.constants import CLIENT
 
@@ -285,7 +285,7 @@ def target(opts, secret, ca=''):
     db = TLSConnection(host='127.0.0.1' if pinned else opts['host'], port=opts['port'],
                        user=opts['user'], password=password(secret), database=opts['db'] or None,
                        ssl=ctx, autocommit=True, charset='utf8mb4', local_infile=False,
-                       connect_timeout=8, read_timeout=70, write_timeout=70)
+                       connect_timeout=8, read_timeout=read_timeout, write_timeout=70)
     try:
         require(isinstance(db._sock,ssl.SSLSocket), 'TLS_REQUIRED')
         if pinned:
@@ -394,8 +394,12 @@ def cdc_pair(src,dst,version,approved):
 
 
 def execute_schema(cfg,secrets,plan,ids,action,stop,progress):
+    def fk_sessions():
+        # DDL may legitimately rebuild a large InnoDB table. Give it a separate
+        # connection and budget without changing ordinary probes or copy sessions.
+        return closing(target(cfg['dst'],secrets.get('dst'),secrets.get('ca',''),read_timeout=1800))
     with servers(cfg,secrets) as (src,dst,_):
-        schema_sync.run(src,dst,cfg,plan,ids,action,stop,progress,partial(servers,cfg,secrets))
+        schema_sync.run(src,dst,cfg,plan,ids,action,stop,progress,partial(servers,cfg,secrets),fk_sessions)
 
 
 def inspect_pair(cfg, secrets):
@@ -461,7 +465,7 @@ def first_copy(src, dst, driver, plan, cfg, stop, progress):
 
 def compare(src, dst, driver):
     """Read-only contents check, not a new CDC fence. Writers must be quiescent."""
-    from pymysql.cursors import SSCursor
+    from . import streams
     result = {}
     with closing(src.cursor()) as a, closing(dst.cursor()) as b:
         a.execute('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE; BEGIN TRANSACTION')
@@ -469,12 +473,12 @@ def compare(src, dst, driver):
             b.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
             b.execute('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY')
             for table in TABLES:
-                with closing(dst.cursor(SSCursor)) as stream:
+                with streams.mysql_stream(dst) as stream:
                     stream.execute(f"SELECT {','.join(FIELDS[table])} FROM {table} ORDER BY id")
                     result[table] = reconcile(driver.source_rows(a,table),(normalized(r) for r in stream))
         finally:
             try:
-                dst.rollback()
+                streams.rollback(dst)
             finally:
                 a.execute('IF @@TRANCOUNT>0 ROLLBACK')
     return result

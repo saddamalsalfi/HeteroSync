@@ -39,12 +39,45 @@ An empty stage contains no prior row values to compare. The worker still verifie
 
 ## Verify and resume
 
-An abrupt stop during a copy can leave InnoDB staging tables without the publication marker. Their presence is not proof that the rows were committed. Reinspect the original pair. No row verification, copy or schema change occurs in the preview. If the console recognizes a single staging group and its matching interrupted run, it restores the approved selection and offers **Verify & resume**. This is never automatic.
+Names of the form `_hs_stage_<batch>_<source object ID>` are private copies, not final names. They can remain after a failed or interrupted copy, relationship installation or verification. **Do not drop or manually rename them.** A full table count is not evidence of a published snapshot or complete rows.
 
-1. Retain a backup, pause other writers and schema changes, and review the fixed table selection. Confirm the target name and the pause in the dialog. If the console cannot match the latest local record, or finds unrelated objects, triggers, a competing owner or already installed foreign keys, it will not offer recovery. Old runs without table IDs qualify only for a complete selection.
-2. Under the target lock, the worker rechecks the plan and staged definitions. It compares each table to a session-private MySQL schema probe, and checks existing rows against the source. Empty stages skip full preflight row comparison; an approved adaptive sample may still run before copy. Any definition mismatch, extra row or changed value blocks the run before data repair. Schema checks need CREATE TEMPORARY TABLES on the destination.
-3. Complete tables are reused in place. Partial tables receive plain INSERTs for missing rows only, preserving duplicate multiplicity even without a primary key. Each partial table is checked before commit. Empty and absent tables use the normal parallel copy path. An interrupted retry may retain verified progress. There is no automatic overwrite or removal of old rows.
-4. The worker installs foreign keys and verifies every table before publishing the final names together. An interrupted constraint or publication phase can require manual review. Recovery is not an offset-based continuation and requires rereading the source. An untrusted relationship can still fail validation.
+1. Back up the target, pause writers and schema changes on both sides and use **Inspect & continue** for the same pair. Preview reads metadata only. Search by source, final or staging name. The plan separates installed keys from pending ones. An untrusted SQL Server key is a request for validation, not proof of an orphan.
+2. **Verify & resume** appears only for one recognized InnoDB group with a matching prior run and plan. Review the locked selection, confirm the pause and enter the target name. Mixed batches, unrelated objects, triggers, a competing owner or unexpected references block recovery. With any keys installed, the exact batch prefix and complete, explicitly approved table IDs are mandatory. Without keys, legacy records lacking IDs can qualify only for a full selection.
+3. Under the target lock the owner recomputes the plan. The worker checks each definition against a session-private reconstruction (requires CREATE TEMPORARY TABLES). Only verified FK clauses and matching generated supporting indexes are normalized for comparison. Child and parent schemas, names, ordered columns and actions must match. It then checks retained rows against the source, including duplicate multiplicity.
+4. **Before the first key:** empty or absent tables follow the copy path. Only missing row occurrences are inserted into partial tables, after preflight. Extra or conflicting rows halt recovery. **With any key installed:** all selected tables, including empty ones, must already match in full. Missing or conflicting rows stop the run with no data repair. Existing tables and constraints are not dropped.
+5. Existing relationships are checked for orphan rows. The engine adds only missing keys, verifies the complete relationship inventory and compares every table before publishing all final names and the marker together. If a staged manifest is left by an interrupted publication, a group is mixed or a definition differs, preserve the objects for manual review. There is no automatic resume.
+
+### Foreign key installation
+
+Missing keys on one child share one ALTER. Up to the worker limit, independent groups can run concurrently; tables sharing a parent or another endpoint wait for one another. The console shows active tables, completed statements and verified keys. A stop waits for in-flight statements. The job keeps the copied tables from the start of this phase, including constraints already applied. The next inspection uses actual server metadata, not the last displayed counter.
+
+Dedicated MySQL DDL sessions retain the configured TLS policy and enabled FK checks, with a 30-minute read timeout. Only confirmed lock timeouts or deadlocks are retried (three attempts total). A disconnected ALTER has an unknown outcome: wait for the server to finish, then reinspect. A connection failure does not justify replaying a statement blindly or disabling constraints.
+
+### Conditional lookup projections
+
+In Adaptive mode a non-persisted scalar column can qualify for a set-based read.
+The recognizer checks the complete function body and catalog dependencies, not application object names.
+It supports direct calls with an INT primary key, a constant SMALLINT discriminator and a constant BIT mode,
+two conditional INNER JOIN lookups with an optional zero filter, and matching plain monetary,
+integer or compatible VARCHAR return values. Columns sharing the same lookup are grouped per reference.
+Unrelated columns still use the native projection. A missing match remains NULL. A repeated header
+value is eligible only if it comes from the same header key. At most one detail may qualify per detail result.
+
+At approved execution the engine checks the code pages, all relevant join cardinalities and up to
+nine distributed keys against the original functions. An ambiguous result, a failed probe or an empty
+sample keeps native evaluation. The actual grouped read checks cardinality again and stops on drift.
+No index, view or function is created in the source. A fresh parity read still uses native expressions.
+Snapshot mode retains its existing evidence checks; neither mode skips target verification.
+
+For constrained-stage recovery, a still-expensive native computed table with a single integer key
+and multiple planned ranges can be checked in parallel up to the configured worker limit.
+Every range must match. The owner retains only counts and range evidence for final verification,
+not source values. Whole-table projections never split; keyless and row-repair cases keep their existing path.
+Keep writers paused throughout the run, as the workers read independent sessions.
+
+### Interrupted readers
+
+A lost MySQL connection or ODBC timeout fails the current check. The console retains the preflight table number and last read count, not row values or query text. These counters are diagnostic only. Wait for the previous run to end, restore connectivity and inspect the original pair again. Never use the counter as a resume offset. Readers are closed before their sessions, and a broken session is not reused for further queries.
 
 ## Parallel snapshots and comparison
 
@@ -52,8 +85,8 @@ Under **Advanced settings**, choose 1–8 copy and comparison workers. The sugge
 
 - A work unit is either a complete table or a range of a single integer primary key. Starting at 25,000 estimated rows (512–4,096 for native runtime expressions) the scheduler obtains source key extrema during approved execution. Ranges are half-open with unbounded outer edges, including negative and sparse keys. Estimates guide scheduling, never row filtering. Skewed keys can give uneven durations. Units start in descending estimated cost. The dispatcher updates the priorities of pending ranges using observed completion times, without moving boundaries or interrupting running tasks.
 - Each spawned process opens a private connection per server using the same connector and TLS rules. Budget for the coordinator plus up to one pair per worker. Workers check the server and database binding before they read or write. Only job inputs and counters cross process boundaries, never the rows being transferred. Higher concurrency can increase memory, log and disk pressure. Reduce the limit if needed.
-- Workers commit only to private staging tables. The owner waits for all to exit before installing foreign keys, verification and publication. Errors and cancellation stop dispatch and trigger cleanup after workers finish or roll back their current batch. No automatic resume. Never restart a running job just to change this setting.
-- Single integer keys use a streaming ordered merge between SQL Server and MySQL. Counts include unmatched rows outside the source key range. Composite, non-integer and keyless tables use the duplicate-aware digest comparison. Refresh (including its verification) stays on one connection for session-local temporary tables and transactional visibility. CDC and SQLite are unchanged.
+- Workers commit only to private staging tables. The owner waits for all to exit before installing foreign keys, verification and publication. During copy, cancellation stops dispatch. After workers exit, cleanup is limited to new objects from the current attempt. Once relationship work starts, completed stages are retained. No automatic resume. Never restart a running job just to change this setting.
+- Single integer keys use an ordered merge. SQL Server streams source rows; MySQL supplies bounded pages by strict key seek. A page is fully buffered and its cursor closed before waiting for any more source work, including computed columns. This prevents a slow source from stalling a large unread MySQL response. Counts include unmatched rows outside the source key range. Composite, non-integer and keyless tables use the duplicate-aware digest comparison. Refresh (including its verification) stays on one connection for session-local temporary tables and transactional visibility. CDC and SQLite are unchanged.
 - The dashboard shows work units, tables, estimated rows, active workers and average rows/second for the current phase. It distinguishes functions observed on job-owned worker sessions from possible functions inferred from catalog metadata. Live sampling is optional and may miss short calls. The rolling speed uses up to 15 seconds of returned rows, not cumulative speed. Estimated remaining time applies only to the current phase (current table in preflight/repair), excludes retained rows and disappears on stalls or insufficient data. It is not a whole-job forecast. Scanned rows advance by batch; final verified totals still come from completed work units.
 
 ## Mapping and execution boundaries

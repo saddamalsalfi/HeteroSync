@@ -218,8 +218,20 @@ def create_sql(t, name, temporary=False):
             ',\n  '.join(fields)+'\n) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin')
 
 
-def constraints(t, names):
-    for k in t['fks']:
-        yield ('ALTER TABLE '+my(names[t['id']])+' ADD CONSTRAINT '+my('fk_hs_'+str(k['id']))+
-               ' FOREIGN KEY ('+names_sql(k['local'])+') REFERENCES '+my(names[k['parent']])+
-               ' ('+names_sql(k['remote'])+') ON DELETE '+k['delete']+' ON UPDATE '+k['update'])
+def fk_name(key):
+    return 'fk_hs_'+str(key['id'])
+
+
+def constraint_clause(k,names):
+    require(k['delete'] in ACTIONS[:3] and k['update'] in ACTIONS[:3],'SCHEMA_FK')
+    return ('ADD CONSTRAINT '+my(fk_name(k))+' FOREIGN KEY ('+names_sql(k['local'])+
+            ') REFERENCES '+my(names[k['parent']])+' ('+names_sql(k['remote'])+
+            ') ON DELETE '+k['delete']+' ON UPDATE '+k['update'])
+
+
+def constraints(t,names,keys=None):
+    """One atomic MySQL ALTER per child. An empty group needs no DDL."""
+    keys = t['fks'] if keys is None else keys
+    if keys:
+        yield ('ALTER TABLE '+my(names[t['id']])+' '+
+               ', '.join(constraint_clause(k,names) for k in keys))

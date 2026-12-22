@@ -285,6 +285,8 @@ def inspect(src, tables, computed, edges):
             info['suggestIndex'] = keys
     from . import group_projection
     group_projection.inspect(tables,computed,roots,catalog,modules,deps,outputs,types)
+    from . import lookup_projection
+    lookup_projection.inspect(tables,computed,roots,catalog,modules,deps)
 
 
 def statement(t, sample=None, ordered=False):
@@ -331,16 +333,24 @@ def statement(t, sample=None, ordered=False):
     return sql
 
 
-def probe(src,t,stop,grouped=False):
+def probe(src,t,stop,grouped=False,lookup=False):
     """Validate native vs. projected values at deterministic, spread-out actual keys."""
-    from . import group_projection
-    render = group_projection.statement if grouped else statement
-    spec = t['evaluation']['group' if grouped else 'window']
-    width = len(t['evaluation']['aggregates' if grouped else 'balances'])
+    from . import group_projection, lookup_projection
+    if lookup:
+        render,kind,measures = lookup_projection.statement,'lookup','lookups'
+    elif grouped:
+        render,kind,measures = group_projection.statement,'group','aggregates'
+    else:
+        render,kind,measures = statement,'window','balances'
+    spec = t['evaluation'][kind]
+    width = len(t['evaluation'][measures])
     key = ms(spec['key'])
     name = ms(t['schema'])+'.'+ms(t['name'])
     check(stop)
     with closing(src.cursor()) as c:
+        if lookup and not lookup_projection.guard(c,t):
+            return 0
+        check(stop)
         guard = group_projection.precision_guard(t) if grouped else None
         if guard:
             if c.execute(guard).fetchone()[0]!=0:

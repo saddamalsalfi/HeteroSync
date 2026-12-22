@@ -4,7 +4,7 @@
 <h1 align="center">HeteroSync</h1>
 <p align="center"><strong>Review the mapping. Transfer the rows. See exactly what was verified.</strong></p>
 <p align="center">
-  <a href="https://github.com/saddamalsalfi/HeteroSync/releases/tag/v0.9.0"><strong>v0.9.0</strong></a> ·
+  <a href="https://github.com/saddamalsalfi/HeteroSync/releases/tag/v0.10.0"><strong>v0.10.0</strong></a> ·
   <a href="https://github.com/saddamalsalfi/HeteroSync/actions/workflows/verify.yml"><img src="https://github.com/saddamalsalfi/HeteroSync/actions/workflows/verify.yml/badge.svg?branch=main" alt="Verify HeteroSync"></a>
   <a href="https://doi.org/10.5281/zenodo.25433614"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25433614.svg" alt="HeteroSync concept DOI, all versions"></a>
   · <a href="pyproject.toml">Python 3.12+</a>
@@ -13,7 +13,7 @@
 </p>
 <p align="center">
   <a href="#try-it-offline">Quick start</a> ·
-  <a href="docs/releases/0.9.0.md">Upgrade</a> ·
+  <a href="docs/releases/0.10.0.md">Upgrade</a> ·
   <a href="docs/universal.md">Universal 2.0</a> ·
   <a href="docs/console.md">Console</a> ·
   <a href="docs/UDMSR.md">UDMSR integration</a> ·
@@ -24,7 +24,11 @@
 
 **HeteroSync** is a research prototype for one-way database synchronization. Its Arabic and English console previews the schema, flags risky type conversions and reports which tables, columns, rows and relationships were verified. Save up to **32 pairs** per profile. Review one pair at a time for a universal transfer.
 
-**New in [HeteroSync 0.9.0](docs/releases/0.9.0.md):** the **Universal Multi-Engine Synchronization Engine 2.0** supports keyed reconciliation, duplicate-aware keyless snapshots, parallel reads, optional index and foreign-key creation, and recovery at verified table boundaries. The application version, engine revision and [UDMSR 1.0.1](docs/UDMSR.md) reference version are independent.
+**New in [0.10.0](docs/releases/0.10.0.md):** resume a matching SQL Server → MySQL snapshot even after some foreign keys are in place. HeteroSync checks the existing rows and relationships before it adds missing keys. Eligible computed columns can share a grouped query instead of repeating the same join for every row.
+
+> **Seeing `_hs_stage_` tables?** Keep them intact. Choose **Inspect & continue** on the original pair, review the planned names and use [Verify & resume](docs/schema-sync.md#verify-and-resume) only when offered. The table count alone does not establish that a snapshot is complete.
+
+The application version is independent of the [Universal Multi-Engine Synchronization Engine 2.0](docs/universal.md) and the [UDMSR 1.0.1 reference](docs/UDMSR.md).
 
 ## Choose a workflow
 
@@ -36,6 +40,10 @@
 | Replay changes continuously | **Inspect & continue → Continuous sync** | Only initialized [SQLite journal pairs](databases/README.md) or [SQL Server CDC → MySQL](docs/live.md) for `hs_parent` and `hs_child` together. Deletions propagate. |
 
 A directory entry is not an executable adapter. A successful connection test does not approve a transfer. **Pause external writes and schema changes** for the entire snapshot and verification. Back up the target before use.
+
+### When verification takes longer than copying
+
+Open **DDL** to see which source columns are computed on read. With **Adaptive** enabled, HeteroSync checks eligible lookups against native sample values and rejects ambiguous joins. The console distinguishes [set-based reads and parallel range checks](docs/schema-sync.md#conditional-lookup-projections) from ordinary sequential checks. Select **Fresh source read** for an independent native verification. Processing time depends on the source queries and data distribution.
 
 ### Read the result
 
@@ -134,9 +142,9 @@ The [25 cases](heterosync/cases.json) comprise 16 SQLite experiments, four simul
 
 ## Research and contribution
 
-> Al-Slfi, S. (2026). *HeteroSync: One-way database replication and compatibility research* (v0.9.0) [Software]. [GitHub release](https://github.com/saddamalsalfi/HeteroSync/releases/tag/v0.9.0).
+> Al-Slfi, S. (2026). *HeteroSync: One-way database replication and compatibility research* (v0.10.0) [Software]. [GitHub release](https://github.com/saddamalsalfi/HeteroSync/releases/tag/v0.10.0).
 
-The [concept DOI](https://doi.org/10.5281/zenodo.25433614) covers all HeteroSync releases. For reproducibility, use the version DOI from the corresponding Zenodo record when available. [10.5281/zenodo.25433615](https://doi.org/10.5281/zenodo.25433615) identifies **v0.6.0 only**. Cite UDMSR separately.
+The [concept DOI](https://doi.org/10.5281/zenodo.25433614) covers all HeteroSync releases. For reproducibility, use the version DOI from the corresponding Zenodo record when available. [10.5281/zenodo.25433615](https://doi.org/10.5281/zenodo.25433615) identifies **v0.6.0 only**; [10.5281/zenodo.25511850](https://doi.org/10.5281/zenodo.25511850) identifies **v0.9.0 only**. Cite UDMSR separately.
 
 Created by [Saddam Al-Slfi](AUTHORS.md). Use [CITATION.cff](CITATION.cff) and record the commit, software version, catalog revision and test environment. [UDMSR](https://github.com/saddamalsalfi/UDMSR) is the separate metadata research repository. Its [archived release](https://doi.org/10.5281/zenodo.25432581) is **not** a DOI for HeteroSync or a replacement for its runtime catalog.
 

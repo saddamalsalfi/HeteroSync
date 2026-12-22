@@ -142,7 +142,7 @@ def bootstrap(src,dst,token,approved):
         return dict(snapshot=count, checkpoint=pos)
 
 def verify(src,dst,token,approved):
-    from pymysql.cursors import SSCursor
+    from . import streams
     with closing(src.cursor()) as a, closing(dst.cursor()) as b:
         gate=cdc.fence(a,token)
         b.execute('START TRANSACTION WITH CONSISTENT SNAPSHOT')
@@ -152,12 +152,12 @@ def verify(src,dst,token,approved):
             require(not cdc.read(a,pos,approved,2).commits,'MORE_CHANGES')
             report={}
             for t in TABLES:
-                with closing(dst.cursor(SSCursor)) as scan:
+                with streams.mysql_stream(dst) as scan:
                     scan.execute(f"SELECT {','.join(FIELDS[t])} FROM {t} ORDER BY id")
                     report[t]=reconcile(source_rows(a,t),(normalized(r) for r in scan))
             return report
         finally:
-            dst.rollback()
+            streams.rollback(dst)
 
 def step(src,dst,approved,cap):
     with closing(dst.cursor()) as c:

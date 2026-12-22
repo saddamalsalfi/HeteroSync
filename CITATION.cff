@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "Please cite the HeteroSync release and commit used. Cite the UDMSR reference separately."
 title: "HeteroSync: One-way database replication and compatibility research"
 type: software
-version: "0.9.0"
+version: "0.10.0"
 date-released: 2026-12-22
 license: MIT
 authors:
@@ -16,14 +16,18 @@ abstract: >-
   Its bilingual console supports Oracle, PostgreSQL, SQL Server, MySQL and SQLite.
   The Universal Multi-Engine Synchronization Engine 2.0 reviews directional type
   evidence from UDMSR, reconciles keyed rows, verifies keyless snapshots and
-  reports table, column, row, index and foreign-key coverage. Continuous replay
-  is separate and restricted to prepared SQLite journals and a dedicated SQL
-  Server CDC to MySQL schema. The offline lab distinguishes experiments from
+  reports table, column, row, index and foreign-key coverage. The specialized
+  SQL Server to MySQL workflow verifies interrupted stages, evaluates eligible
+  computed columns in sets and checks existing foreign keys before publication.
+  Continuous replay is separate and restricted to prepared SQLite journals
+  and a dedicated SQL Server CDC to MySQL schema. The offline lab distinguishes experiments from
   simulations and live-server tests.
 keywords:
   - database synchronization
   - semantic type mapping
   - data validation
+  - snapshot recovery
+  - computed columns
   - change data capture
   - database migration
   - UDMSR

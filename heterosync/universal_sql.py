@@ -6,6 +6,7 @@ from importlib import import_module
 import re
 import sqlite3
 
+from . import streams
 from .desk import catalog, connections, files
 from .engine import Stop, require
 
@@ -141,7 +142,7 @@ def session(cfg, secrets, side, write=False):
         try:
             yield _identify(db, spec, opts, write)
         finally:
-            db.rollback()
+            streams.rollback(db)
 
 
 @contextmanager

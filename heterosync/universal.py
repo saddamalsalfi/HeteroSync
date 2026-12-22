@@ -10,7 +10,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from .engine import Stop, require
-from . import universal_plan as planner, universal_sql as sql
+from . import streams, universal_plan as planner, universal_sql as sql
 
 
 def inspect(cfg, secrets, include_keyless=False):
@@ -141,11 +141,10 @@ def _apply(dst, cur, item, keys, wanted, current, updates):
 
 def _reader(src):
     if src.driver=='postgresql':
-        return src.db.cursor(name='hs_'+uuid4().hex)
+        return streams.reader(src.db.cursor(name='hs_'+uuid4().hex))
     if src.driver=='mysql':
-        from pymysql.cursors import SSCursor
-        return src.db.cursor(SSCursor)
-    return src.db.cursor()
+        return streams.mysql_stream(src.db)
+    return streams.reader(src.db.cursor())
 
 
 def _check(cancel):
@@ -160,7 +159,7 @@ def _select(ep, item, side):
 
 
 def _serial(ep, statement, cap, cancel, convert):
-    with closing(_reader(ep)) as reader:
+    with _reader(ep) as reader:
         reader.execute(statement)
         while True:
             _check(cancel)

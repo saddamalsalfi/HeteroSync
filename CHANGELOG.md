@@ -1,5 +1,26 @@
 # Change history
 
+## 0.10.0 — 2026-12-22 · Adaptive verification and snapshot recovery
+
+[Upgrade and recovery](docs/releases/0.10.0.md) · [Compare with v0.9.0](https://github.com/saddamalsalfi/HeteroSync/compare/v0.9.0...v0.10.0)
+
+### SQL Server → MySQL snapshots
+
+- Recognize a single interrupted staging group with partially installed foreign keys when the original plan, approved table IDs, prefix and server metadata match. Review installed and pending keys, search by staging name and confirm recovery separately.
+- Check existing constraints, generated supporting indexes and orphan rows. Require complete row parity for constrained stages. Group missing keys into one ALTER per child and schedule independent groups in parallel; preserve completed stages if constraint installation stops.
+- Recognize eligible conditional scalar lookups by function structure rather than object name. Check code pages, cardinality and native samples before a shared grouped read. Keep unsupported expressions native and stop if results become ambiguous during execution.
+- Use disjoint integer-key ranges for eligible native computed rows during constrained preflight. Keep whole-table window, pre-aggregation and lookup projections intact. Retain per-range evidence for snapshot verification.
+
+### Reader reliability and diagnostics
+
+- Buffer bounded MySQL pages during integer-key comparison so a slow SQL Server projection does not leave a large unread result on the socket. Close nested readers before their sessions, including on cancellation and copy errors.
+- Avoid draining dead MySQL sockets or masking the original driver failure with a second cleanup error. Distinguish lost connections, timeouts and constraint lock failures in the English and Arabic console.
+- Show preflight strategy, worker activity, verified keys, ALTER batches and recovery position. Counts are diagnostic, not authorization to skip data.
+
+### Compatibility
+
+Universal Engine 2.0, the built-in catalog policy 0.4 and UDMSR 1.0.1 are unchanged. No source index, schema migration, automatic resume or change to CDC and journal identities is required. Stop the old console before switching versions. Back up private workspaces and request a new inspection.
+
 ## 0.9.0 — 2026-12-22 · Universal Multi-Engine Synchronization Engine 2.0
 
 [Upgrade and verification](docs/releases/0.9.0.md) · [Compare with the previous GitHub release](https://github.com/saddamalsalfi/HeteroSync/compare/v0.6.0...v0.9.0)

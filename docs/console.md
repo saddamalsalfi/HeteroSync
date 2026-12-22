@@ -80,11 +80,19 @@ Local non-TLS modes require localhost or 127.0.0.1. Remote Oracle and PostgreSQL
 
 ### Computed values
 
-Inspect **DDL** for visible runtime dependencies. The [computed verification setting](schema-sync.md#computed-columns) applies to schema snapshots, verified resume and keyed refresh. Standalone comparison always reads both databases. Preflight reports the current table independently of the parallel copy pool.
+Inspect **DDL** for visible runtime dependencies. The [computed verification setting](schema-sync.md#computed-columns) applies to schema snapshots, verified resume and keyed refresh. Standalone comparison always reads both databases. The current table counter is separate from the parallel copy pool. Under **Advanced settings** choose **Adaptive** to test eligible projections, or **Native functions only** to keep source expressions.
+
+| Preflight label | What is happening |
+| --- | --- |
+| **Set-based lookup preflight** | Compatible lookups share a query after cardinality and sample checks. Native functions can remain for other columns. |
+| **Parallel range preflight** | Independent key ranges of a constrained stage are checked by multiple readers. The table advances only after all ranges match. |
+| **Sequential preflight** | A single reader checks the current table. A low rate can reflect a computed expression rather than a blocked write. |
+
+Use **Job details** to distinguish the failed check position from committed progress. A connection loss is not evidence that the last statement rolled back. See [reader recovery](schema-sync.md#interrupted-readers).
 
 ### Interrupted copy
 
-Reinspect the original pair and use **Verify & resume** when a matching job is found. The separate approval and [recovery checks](schema-sync.md#verify-and-resume) are mandatory. A staging table count does not imply that those tables are complete.
+Reinspect the original pair and use **Verify & resume** when a matching job is found. The separate approval and [recovery checks](schema-sync.md#verify-and-resume) are mandatory. A staging table count does not imply that those tables are complete. Search by the temporary name to see the proposed final name. If any foreign keys are installed, the entire approved row set must already match; recovery adds missing keys, not rows. Review the verified-key counter separately from completed ALTER statements: one statement can install several keys.
 
 ### Empty MySQL target — specialized schema transfer
 

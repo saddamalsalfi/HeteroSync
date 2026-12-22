@@ -44,10 +44,23 @@ The console keeps saved profiles in its existing per-user store. Do not copy an 
 - The [console controller](../heterosync/desk/control.py) binds an inspection to a job. An adapter must be registered in both the catalog and the implementation. Directory entries are not executable routes.
 - Keep user databases, profiles, server identities, certificates, dumps and research outputs out of tracked files. Only update the seed after reviewing provenance and running integrity and foreign-key checks. Refresh its manifest with `python scripts/checksums.py --update` and review the diff.
 
+## Snapshot regression checks
+
+[Stage review](../heterosync/stage_review.py) validates existing objects. [Foreign key installation](../heterosync/foreign_keys.py) schedules independent groups under the coordinator lock. [Reader ownership](../heterosync/streams.py) keeps cleanup failures from obscuring the primary exception. [Lookup projection](../heterosync/lookup_projection.py) accepts a closed grammar and builds new SQL from checked metadata. Never execute module text or use a table name as an optimization switch.
+
+Run these suites before changing the specialized path:
+
+```sh
+python -m unittest tests.test_stage_review tests.test_foreign_keys tests.test_streams -v
+python -m unittest tests.test_lookup_projection tests.test_computed tests.test_schema_parallel -v
+```
+
+For live regression tests, use isolated servers and synthetic fixtures. Interrupt after some constraints, confirm that unknown relationships block adoption and check that a valid retry reuses existing keys. Include NULLs, repeated header rows, missing details and ambiguous lookups. Compare against native values. Measure sampling, projection, target comparison and publication separately; a source-only timing is not transfer throughput.
+
 ## Packaging and release
 
 Build with `python -m pip install build` then `python -m build`. Install the wheel in a separate virtual environment, change into a new directory, and repeat the info, demo and lab commands. Verify that the wheel includes the reference seed, SQL files, report template and web resources but no workspaces.
 
-Run `python scripts/check_release.py` to check the version, documentation links and GitHub metadata in a clean source tree. Follow the [release checklist](releases/0.9.0.md#release-verification) and distinguish offline checks from the optional Docker smoke test. Do not use production data to reproduce the examples.
+Run `python scripts/check_release.py` to check the version, documentation links and GitHub metadata in a clean source tree. Follow the [release checklist](releases/0.10.0.md#release-verification) and distinguish offline checks from the optional Docker smoke test. Do not use production data to reproduce the examples.
 
 Before tagging, check [CITATION.cff](../CITATION.cff), [changes](../CHANGELOG.md), tests and package metadata against the selected commit. Review the [repository description and topics](../.github/repository.json) separately. Preserve upstream notices. Version changes must not silently change the fingerprint used to resume a live stream.

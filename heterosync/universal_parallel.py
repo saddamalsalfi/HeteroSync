@@ -1,6 +1,5 @@
 """Bounded read workers. The approved writer owns the destination transaction."""
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
 from queue import Empty, Full, Queue
 from threading import Event
 
@@ -49,7 +48,7 @@ def read(cfg, secrets, src, statement, predicates, cap, cancel, convert, reader,
             for where in parts:
                 if stop.is_set() or cancel.is_set():
                     return
-                with closing(reader(peer)) as cur:
+                with reader(peer) as cur:
                     cur.execute(statement+where)
                     while not stop.is_set() and not cancel.is_set():
                         raw=cur.fetchmany(cap)

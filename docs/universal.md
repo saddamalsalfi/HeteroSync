@@ -25,7 +25,7 @@ Suppose a source has three visible tables and 12,005 rows. If two tables contain
 
 - Compare verified tables, columns and rows with the **whole visible source**, not just the selection. Check additional target rows and exclusions.
 - Matched columns and distinct UDMSR rules describe the **selection**. One rule can cover many columns. A reviewed local conversion is not a reference match.
-- **Failed** indicates an execution error, not a guarantee that nothing was committed. Check the data commit indicator and durable table count. See [recovery actions](releases/0.9.0.md#choose-the-right-recovery-action).
+- **Failed** indicates an execution error, not a guarantee that nothing was committed. Check the data commit indicator and durable table count. See [recovery actions](releases/0.10.0.md#choose-the-right-recovery-action).
 
 ## Scope and safeguards
 

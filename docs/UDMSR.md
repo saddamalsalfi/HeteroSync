@@ -2,7 +2,7 @@
 
 ## First launch
 
-HeteroSync 0.9.0 pins [UDMSR 1.0.1](https://doi.org/10.5281/zenodo.25432581), dataset revision 1.0, schema 1. That DOI identifies the upstream **reference**, not this software. Neither an adjacent UDMSR checkout nor a Python package installation is required.
+HeteroSync 0.10.0 pins [UDMSR 1.0.1](https://doi.org/10.5281/zenodo.25432581), dataset revision 1.0, schema 1. That DOI identifies the upstream **reference**, not this software. Neither an adjacent UDMSR checkout nor a Python package installation is required.
 
 1. `python -m heterosync desk` and `python -m heterosync.desk` check the cache when the server starts. `python -m heterosync init` checks it after creating a new private discovery catalog.
 2. With a valid cache there is no network request. Otherwise HeteroSync tries the pinned GitHub release ZIP, then its Zenodo archive. No connection profiles, customer rows or database names are sent.
