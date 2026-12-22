@@ -55,7 +55,7 @@ class Engine2(unittest.TestCase):
     def setUp(self):
         temp=tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root=Path(temp.name)
+        self.root=Path(temp.name).resolve()  # Match paths.WORKSPACE even when Windows TEMP is an alias.
         self.data=self.root/'databases'
         self.data.mkdir()
         for p in (patch.object(files,'ROOT',self.root),patch.object(files,'DATA',self.data),

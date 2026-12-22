@@ -25,7 +25,7 @@ class TransferTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()  # Match paths.WORKSPACE even when Windows TEMP is an alias.
         data = self.root/'databases'
         data.mkdir()
         for p in (patch.object(files,'ROOT',self.root), patch.object(files,'DATA',data),
